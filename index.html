@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EduTW</title>
+<meta name="theme-color" content="#1443b8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/ikon-192.png">
+<link rel="apple-touch-icon" href="img/ikon-180.png">
+<meta name="apple-mobile-web-app-title" content="EduTW">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="css/gaya.css?v=1.2.1">
+</head>
+<body>
+<header id="kepala"></header>
+<main id="isi" tabindex="-1"><p class="tunggu">Memuat EduTW…</p></main>
+<div id="pesan" role="status" aria-live="polite"></div>
+<dialog id="dialog"></dialog>
+<script src="js/config.js?v=1.2.1"></script>
+<script src="js/api.js?v=1.2.1"></script>
+<script src="js/xlsx.js?v=1.2.1"></script>
+<script src="js/app.js?v=1.2.1"></script>
+<script>if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(function () { });</script>
+</body>
+</html>

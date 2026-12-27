@@ -1,0 +1,1 @@
+window.EDUTW = { API: 'https://script.google.com/macros/s/AKfycbyeateeKO7TrPLCUb8UKc3mmRvUd4_EBQ4Wj9Buuksoz9ZG0p8E6CLde0BFvy1NhcfD/exec' };

@@ -1,0 +1,17 @@
+{
+  "name": "EduTW",
+  "short_name": "EduTW",
+  "description": "Evaluasi Safety Talk mingguan",
+  "lang": "id",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1443b8",
+  "icons": [
+    { "src": "img/ikon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/ikon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/ikon-512-penuh.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
