@@ -488,7 +488,7 @@
       if (f.s !== 'semua' && r.st === 'selesai') return;
       var k = d.per['_' + r.karyawan] || {};
       if (f.s === 'beda' && !bedaDept(d, r) || f.s === 'diawasi' && k.peran !== 'pengawas') return;
-      if (khusus && !cocok(k) && !cocok(d.per['_' + r.pengawas])) return;        // hanya hubungan yang cocok, karena yang tampil bisa dihapus sekaligus
+      if (f.s !== 'tanpa' && !cocok(k) && !cocok(d.per['_' + r.pengawas])) return;        // hanya hubungan yang cocok, karena yang tampil bisa dihapus sekaligus
       (per['_' + r.karyawan] = per['_' + r.karyawan] || []).push({ r: r, i: i });
     });
     var l = d.orang.filter(function (o) {
@@ -497,8 +497,9 @@
       if (f.s === 'tanpa') return o.kerja && o.peran === 'karyawan' && !a && cocok(o);
       return a && (o.kerja || f.s === 'semua') && (cocok(o) || a.some(function (x) { return cocok(d.per['_' + x.r.pengawas] || { nama: '', id: x.r.pengawas }); }));
     });
-    var tampil = khusus ? l.reduce(function (a, o) { return a.concat(per['_' + o.id].map(function (x) { return x.r; })); }, []) : [];
-    w.innerHTML = '<p class="hitung">' + l.length + (f.s === 'tanpa' ? ' karyawan belum punya pengawas' : ' karyawan') + '</p>' + (tampil.length ? kelompok(d, tampil, f.s) : '') + (l.length ? (f.s === 'tanpa' ? '' : '<div class="r-judul" aria-hidden="true"><span>Karyawan</span><span>Diawasi oleh</span></div>') + '<ul class="daftar relasi">' + l.slice(0, 200).map(function (o) {
+    var tampil = f.s !== 'tanpa' ? l.reduce(function (a, o) { return a.concat(per['_' + o.id].map(function (x) { return x.r; })); }, []) : [];
+    S.relTampil = tampil;
+    w.innerHTML = '<p class="hitung">' + l.length + (f.s === 'tanpa' ? ' karyawan belum punya pengawas' : ' karyawan' + (tampil.length ? ', ' + tampil.length + ' hubungan' : '')) + '</p>' + (tampil.length ? '<div class="baris"><button class="tepi merah" data-aksi="formHapusBanyak">Hapus banyak</button></div>' : '') + (khusus && tampil.length ? kelompok(d, tampil, f.s) : '') + (l.length ? (f.s === 'tanpa' ? '' : '<div class="r-judul" aria-hidden="true"><span>Karyawan</span><span>Diawasi oleh</span></div>') + '<ul class="daftar relasi">' + l.slice(0, 200).map(function (o) {
       return '<li><span><b>' + esc(o.nama) + '</b><small>' + esc(o.id) + ', ' + esc(o.departemen) + '</small></span>' + (f.s === 'tanpa' ? '<button class="tepi kecil" data-aksi="hubungkan" data-id="' + esc(o.id) + '">Hubungkan</button>' : '<div><p class="r-oleh">Diawasi oleh</p><ul>' + per['_' + o.id].map(function (x) {
         var a = d.per['_' + x.r.pengawas];
         return '<li' + (x.r.st === 'selesai' ? ' class="pudar"' : '') + '><span>' + esc(namaRel(d, x.r.pengawas)) + '<small>' + (a ? esc(a.departemen) + (bedaDept(d, x.r) ? ' <b class="beda">lintas departemen</b>' : '') + '<br>' : '') + masaRelasi(x.r) + (x.r.st === 'selesai' ? ', sudah berakhir' : x.r.st === 'nanti' ? ', belum mulai' : '') + '</small></span><button class="tepi kecil" data-aksi="ubahRelasi" data-i="' + x.i + '" aria-label="Ubah pengawas ' + esc(namaRel(d, x.r.pengawas)) + ' untuk ' + esc(o.nama) + '">Ubah</button></li>';
@@ -510,17 +511,35 @@
     dialog('Ubah masa tugas', '<p><b>' + esc(namaRel(d, r.pengawas)) + '</b> mengawasi <b>' + esc(namaRel(d, r.karyawan)) + '</b>.<br>' + masaRelasi(r) + '.</p><form id="fRel"><label for="rSampai">Sampai minggu<input id="rSampai" inputmode="numeric" value="' + (r.sampai ? Number(r.sampai.slice(5)) : '') + '" placeholder="Kosong = masih berlaku"></label><p class="bantu">Pengawas tetap bisa melihat riwayat sampai minggu itu selama karyawannya masih satu departemen dengannya.</p><p class="galat" role="alert"></p><div class="baris"><button class="tombol">Simpan</button><button type="button" class="polos merah" data-aksi="hapusRelasi">Hapus karena salah input</button></div></form>');
   }
   /* Satu baris untuk setiap pengawas dan departemen yang diawasinya, supaya yang benar bisa dibiarkan dan yang salah dihapus sendiri. */
-  function kelompok(d, l, s) {
-    var g = {}, urut = []; S.relKel = [];
+  function pisah(d, l) {
+    var g = {}, urut = [];
     l.forEach(function (r) { var k = r.pengawas + '|' + d.per['_' + r.karyawan].departemen.trim().toUpperCase(); if (!g[k]) { g[k] = []; urut.push(k); } g[k].push(r); });
-    urut.sort(function (a, b) { return g[b].length - g[a].length; });
-    return '<div class="kotak awas kel"><p><b>' + (s === 'beda' ? 'Pengawas yang memegang departemen lain' : 'Pengawas yang ikut diawasi') + '</b><br>Biarkan yang memang benar. Hapus hanya yang salah.</p><ul class="daftar">' + urut.map(function (k) {
-      var x = g[k], a = d.per['_' + x[0].pengawas], o = d.per['_' + x[0].karyawan], i = S.relKel.push(x) - 1;
+    return urut.map(function (k) { return g[k]; }).sort(function (a, b) { return b.length - a.length; });
+  }
+  function namaKel(d, x) { var a = d.per['_' + x[0].pengawas]; return '<b>' + esc(a ? a.nama : x[0].pengawas) + (a ? ' (' + esc(a.departemen) + ')' : '') + '</b><small>mengawasi ' + x.length + ' orang di ' + esc(d.per['_' + x[0].karyawan].departemen) + '</small>'; }
+  /* Mencentang beberapa kelompok, lalu menghapusnya sekaligus. Isinya mengikuti saringan halaman, dan tidak ada yang tercentang sejak awal. */
+  function formHapusBanyak() {
+    var d = dRel(), f = S.fRel; S.relKel = pisah(d, S.relTampil);
+    dialog('Hapus banyak hubungan', '<p>Centang yang salah. Yang tidak dicentang tetap tersimpan.</p><p class="bantu">' + (f.d ? 'Karyawan departemen ' + esc(f.d) : 'Karyawan semua departemen') + (f.q.trim() ? ', pencarian "' + esc(f.q.trim()) + '"' : '') + '. Untuk mempersempit, tutup dialog ini lalu ubah saringannya.</p><label class="cek"><input type="checkbox" id="hbSemua"><span>Pilih semua (' + S.relTampil.length + ' hubungan)</span></label><ul class="daftar hb">' + S.relKel.map(function (x, i) { return '<li><label class="cek"><input type="checkbox" data-hb="' + i + '"><span>' + namaKel(d, x) + '</span></label></li>'; }).join('') + '</ul><button class="tombol bahaya" data-aksi="lanjutHapus" disabled>Hapus</button>');
+  }
+  function pilihanHb() { return $$('[data-hb]').filter(function (x) { return x.checked; }).map(function (x) { return S.relKel[Number(x.dataset.hb)]; }); }
+  function hitungHb() {
+    var p = pilihanHb(), n = p.reduce(function (a, x) { return a + x.length; }, 0), b = $('[data-aksi=lanjutHapus]'), s = $('#hbSemua');
+    b.disabled = !n; b.textContent = n ? 'Hapus ' + n + ' hubungan' : 'Hapus'; s.checked = p.length === S.relKel.length; s.indeterminate = p.length > 0 && !s.checked;
+  }
+  function yakinHapus(kel) {
+    var d = dRel(), l = S.relHapus = [].concat.apply([], kel), sisa = d.relasi.length - l.length;
+    dialog('Hapus ' + l.length + ' hubungan?', '<ul class="daftar hb">' + kel.map(function (x) { return '<li><span>' + namaKel(d, x) + '</span></li>'; }).join('') + '</ul><p>' + (sisa ? sisa + ' hubungan lain tetap tersimpan.' : '<b>Semua hubungan akan terhapus.</b>') + ' Data karyawan, nilai, dan observasi tidak ikut terhapus.</p><p class="bantu">Tidak ada tombol batal setelah ini. Bila perlu cadangan, klik Salin untuk Excel dulu.</p><div class="baris"><button class="tombol bahaya" data-aksi="hapusTampil">Ya, hapus ' + l.length + '</button><button class="tepi" data-aksi="tutup">Batal</button></div>');
+  }
+  function kelompok(d, l, s) {
+    S.relKel = pisah(d, l);
+    return '<div class="kotak awas kel"><p><b>' + (s === 'beda' ? 'Pengawas yang memegang departemen lain' : 'Pengawas yang ikut diawasi') + '</b><br>Biarkan yang memang benar. Hapus hanya yang salah.</p><ul class="daftar">' + S.relKel.map(function (x, i) {
+      var a = d.per['_' + x[0].pengawas], o = d.per['_' + x[0].karyawan];
       return '<li><span><b>' + esc(a ? a.nama : x[0].pengawas) + (a ? ' (' + esc(a.departemen) + ')' : '') + '</b><small>mengawasi ' + x.length + (s === 'beda' ? ' karyawan ' : ' pengawas ') + esc(o.departemen) + '</small></span><button class="tepi kecil merah" data-aksi="formHapusRelasi" data-i="' + i + '" aria-label="Hapus ' + x.length + ' hubungan ' + esc(namaRel(d, x[0].pengawas)) + ' dengan ' + esc(o.departemen) + '">Hapus ' + x.length + '</button></li>';
     }).join('') + '</ul></div>';
   }
   function formHapusRelasi(b) {
-    var d = dRel(), l = S.relHapus = S.relKel[Number(b.dataset.i)];
+    var d = dRel(), l = S.relHapus = pisah(d, S.relTampil)[Number(b.dataset.i)];
     dialog('Hapus ' + l.length + ' hubungan', '<p>Hubungan ini akan dihapus. Data karyawan, nilai, dan observasi tidak ikut terhapus.</p><ul class="salah">' + l.slice(0, 100).map(function (r) { return '<li><b>' + esc(namaRel(d, r.karyawan)) + '</b> diawasi oleh ' + esc(namaRel(d, r.pengawas)) + '</li>'; }).join('') + (l.length > 100 ? '<li>dan ' + (l.length - 100) + ' lainnya</li>' : '') + '</ul><div class="baris"><button class="tombol bahaya" data-aksi="hapusTampil">Hapus ' + l.length + ' hubungan</button><button class="tepi" data-aksi="tutup">Batal</button></div>');
   }
   /* Menghubungkan banyak sekaligus: setiap pengawas yang dicentang mendapat setiap karyawan yang dicentang. */
@@ -645,7 +664,7 @@
     bacaRelasi: function () { bacaRelasi(Promise.resolve(BacaTabel.dariTeks($('#rTempel').value))); },
     pilihSemua: function () { calonHub('k').slice(0, 300).forEach(function (o) { if (o.peran === 'karyawan') S.hub.k[o.id] = 1; }); batalPeriksa(); isiHub(); },
     simpanRelasi: function (b) { if (!S.relasiBaik) return; sibuk(b, true); kirimRelasi('admin.relasi.simpan', { baris: S.relasiBaik }, S.relasiBaik.length + ' hubungan tersimpan.').catch(function (e) { sibuk(b, false); pesan(e.message, 'salah'); }); },
-    formHapusRelasi: formHapusRelasi, lepasHub: function (b) { delete S.hub[b.dataset.j][b.dataset.id]; batalPeriksa(); isiHub(); },
+    formHapusRelasi: formHapusRelasi, formHapusBanyak: formHapusBanyak, lanjutHapus: function () { yakinHapus(pilihanHb()); }, lepasHub: function (b) { delete S.hub[b.dataset.j][b.dataset.id]; batalPeriksa(); isiHub(); },
     hapusTampil: function (b) { var l = S.relHapus; sibuk(b, true, 'Menghapus…'); API.panggil('admin.relasi.hapus', { baris: l.map(function (r) { return { pengawas: r.pengawas, karyawan: r.karyawan, mulai: r.mulai }; }) }).then(function (d) { isiCache('admin.relasi', d); tutup(); gambar(); pesan(l.length + ' hubungan dihapus.'); }).catch(function (e) { sibuk(b, false); pesan(e.message, 'salah'); }); },
     hapusRelasi: function (b) { if (!b.dataset.yakin) { b.dataset.yakin = 1; b.textContent = 'Klik sekali lagi untuk menghapus'; return; } sibuk(b, true, 'Menghapus…'); kirimRelasi('admin.relasi.hapus', { pengawas: S.rel.pengawas, karyawan: S.rel.karyawan, mulai: S.rel.mulai }, 'Hubungan dihapus.').catch(function (e) { sibuk(b, false); pesan(e.message, 'salah'); }); },
     kodeSemua: function (b) { buatKode(b, { semuaBelum: true }); }, kodeSatu: function (b) { buatKode(b, { ids: [b.dataset.id] }); }, salinKode: function () { salin(S.kode.map(function (k) { return [k.id, k.nama, k.departemen, k.kode].join('\t'); }).join('\n')); },
@@ -656,6 +675,8 @@
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.id === 'k_aktif') { var kl = $('#k_keluar'); if (t.checked) kl.value = ''; else if (!kl.value) kl.value = S.cache['admin.karyawan'].d.mingguKini || ''; }
+    if (t.id === 'hbSemua') $$('[data-hb]').forEach(function (x) { x.checked = t.checked; });
+    if (t.id === 'hbSemua' || t.dataset.hb) hitungHb();
     if (t.id === 'fRd' || t.id === 'fRs') isiRelasi(); if (t.id === 'hDa' || t.id === 'hDk') {
       /* Pilihan di luar departemen yang baru dilepas, supaya tidak ada centang yang tersembunyi. */
       var dr = dRel(), lepas = 0, hs = t.id.slice(-1); if (t.value) Object.keys(S.hub[hs]).forEach(function (id) { if (dr.per['_' + id].departemen !== t.value) { delete S.hub[hs][id]; lepas++; } });
