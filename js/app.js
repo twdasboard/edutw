@@ -26,23 +26,35 @@
   function baca(aksi) {
     var c = S.cache[aksi];
     if (c && Date.now() - c.t < 30000) return Promise.resolve(c.d);
-    return API.panggil(aksi, {}, true).then(function (d) { S.cache[aksi] = { d: d, t: Date.now() }; return d; });
+    return API.panggil(aksi, {}, true).then(function (d) { S.cache[aksi] = { d: d, t: Date.now() }; aturLogo(d.logo); return d; });
   }
   function isiCache(aksi, d) { S.cache = {}; S.cache[aksi] = { d: d, t: Date.now() }; }
   function masukkan(d) { API.token = d.token; simpan('token', d.token); terapkan(d.beranda); }
-  function terapkan(b) { S.b = b; simpan('beranda', b); }
+  function terapkan(b) { S.b = b; simpan('beranda', b); aturLogo(b.logo); }
   function keluar(t) { API.token = ''; S.b = null; S.cache = {}; S.ujian = null; S.edit = null; ['token', 'beranda', 'ujian'].forEach(function (k) { simpan(k, null); }); tutup(); if (t) pesan(t, 'salah'); ke(t ? 'masuk' : 'status'); }
   API.saatKeluar = function (t) { keluar(t); };
   function ke(h) { if (location.hash === '#' + h) gambar(); else location.hash = h; }
 
+  $('#kaki').textContent = '© 2026 Husni Syahuri · EduTW v' + API.versi;
+
   /* ---------- Kepala dan menu ---------- */
   function menu() {
     var m = [['status', 'Status']], p = S.b && S.b.saya.peran;
-    if (S.b) m = [['beranda', 'Belajar']].concat(p === 'pengawas' ? [['tim', 'Tim saya', !S.b.fitur.tim]] : [], p === 'admin' ? [['dashboard', 'Dashboard'], ['materi', 'Materi'], ['karyawan', 'Karyawan']] : [], m, [['sop', 'Buku saku SOP', true]]);
+    if (S.b) m = [['beranda', 'Belajar']].concat(p === 'pengawas' ? [['tim', 'Tim saya', !S.b.fitur.tim]] : [], p === 'admin' ? [['dashboard', 'Dashboard'], ['materi', 'Materi'], ['karyawan', 'Karyawan'], ['pengaturan', 'Pengaturan']] : [], m, [['sop', 'Buku saku SOP', true]]);
     return m;
   }
+  /* Logo diingat di peramban supaya langsung tampil saat EduTW dibuka lagi. Bila gambarnya gagal dimuat, tulisan EduTW dipakai. */
+  try { S.logo = API.demo ? '' : localStorage.getItem('edutw_logo') || ''; } catch (e) { S.logo = ''; }
+  function urlLogo() { return posterAman(S.logoKirim && S.logoKirim.url === S.logo ? S.logoKirim.isi : S.logo); }   // gambar di Drive kadang baru siap beberapa detik setelah diunggah
+  function isiMerek() { var u = urlLogo(); return (u && S.logoGagal !== u ? '<img class="logo" src="' + esc(u) + '" alt="EduTW">' : 'Edu<b>TW</b>') + ' <small>v' + API.versi + '</small>'; }
+  function aturLogo(u) {
+    if (u === undefined || u === S.logo) return;      // backend lama belum mengirim logo
+    S.logo = u; if (!API.demo) try { localStorage.setItem('edutw_logo', u); } catch (e) { }
+    var m = $('.merek'); if (m) m.innerHTML = isiMerek();
+  }
+  document.addEventListener('error', function (e) { if (e.target.classList && e.target.classList.contains('logo')) { S.logoGagal = urlLogo(); $('.merek').innerHTML = isiMerek(); } }, true);
   function gambarKepala(hal) {
-    $('#kepala').innerHTML = '<div class="k-isi"><a class="merek" href="#' + (S.b ? 'beranda' : 'status') + '">Edu<b>TW</b></a><div class="k-kanan">' +
+    $('#kepala').innerHTML = '<div class="k-isi"><a class="merek" href="#' + (S.b ? 'beranda' : 'status') + '">' + isiMerek() + '</a><div class="k-kanan">' +
       (S.b ? '<span class="nama">' + esc(S.b.saya.nama) + '</span><button class="tepi" data-aksi="keluar">Keluar</button>' : '<a class="tombol putih" href="#masuk">Masuk</a>') + '</div></div>' +
       (S.b ? '<nav aria-label="Menu utama">' + menu().map(function (m) {
         return m[2] ? '<span class="mati" aria-disabled="true">' + m[1] + '<small>Menunggu data</small></span>' : '<a href="#' + m[0] + '"' + (hal === m[0] ? ' aria-current="page"' : '') + '>' + m[1] + '</a>';
@@ -248,10 +260,10 @@
     });
     return hasil.map(function (x) { x.opsi = Array.from(x.opsi, function (o) { return o || ''; }); var u = x.opsi.join('|').toLowerCase(); if (u === 'benar|salah' || u === 'salah|benar') { if (u === 'salah|benar' && x.kunci !== null) x.kunci = 1 - x.kunci; x.opsi = BS.slice(); return x; } while (x.opsi.length < 4) x.opsi.push(''); return x; });
   }
-  function kecilkan(f) {                       // poster diperkecil di HP atau laptop sebelum dikirim
+  function kecilkan(f, lebar, tinggi, jenis) {   // gambar diperkecil di HP atau laptop sebelum dikirim
     return new Promise(function (ok, gagal) {
       var u = URL.createObjectURL(f), g = new Image();
-      g.onload = function () { var s = Math.min(1, 1600 / Math.max(g.width, g.height)), c = document.createElement('canvas'); c.width = Math.round(g.width * s); c.height = Math.round(g.height * s); var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(g, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.85)); };
+      g.onload = function () { var s = Math.min(1, lebar / g.width, tinggi / g.height), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(g.width * s)); c.height = Math.max(1, Math.round(g.height * s)); var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(g, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL(jenis, 0.85)); };
       g.onerror = function () { URL.revokeObjectURL(u); gagal(new Error('Gambar tidak bisa dibaca. Pakai JPG atau PNG.')); }; g.src = u;
     });
   }
@@ -296,11 +308,33 @@
     }).catch(function (e) { sibuk(btn, false); pesan(e.message, 'salah'); });
   }
 
+  /* ---------- Admin: pengaturan ---------- */
+  H.pengaturan = function () {
+    var baru = S.logoBaru, u = baru ? posterAman(baru) : urlLogo();
+    return '<div class="wadah"><h1>Pengaturan</h1><h2>Logo</h2><p>Logo tampil di kiri atas semua halaman, menggantikan tulisan EduTW.</p>' +
+      '<div class="p-logo">' + (u ? '<img class="logo" src="' + esc(u) + '" alt="' + (baru ? 'Logo baru' : 'Logo saat ini') + '">' : '<span class="merek">Edu<b>TW</b></span>') + '</div>' +
+      '<p class="bantu">' + (baru ? 'Ini contoh tampilannya. Logo baru dipakai setelah disimpan.' : 'Pakai JPG atau PNG, maksimal 2 MB. Logo mendatar paling mudah dibaca. Bagian yang transparan menjadi putih.') + '</p>' +
+      '<div class="baris">' + (baru ? '<button class="tombol" data-aksi="simpanLogo">Simpan logo</button><button class="tepi" data-aksi="batalLogo">Batal</button>'
+        : '<label class="tepi berkas">' + ikon('unggah') + (S.logo ? 'Ganti logo' : 'Pilih logo') + '<input id="pLogo" type="file" accept="image/jpeg,image/png"></label>' + (S.logo ? '<button class="polos merah" data-aksi="hapusLogo">Hapus logo</button>' : '')) + '</div></div>';
+  };
+  function pilihLogo(f) {
+    if (!/^image\/(jpeg|png)$/.test(f.type)) { pesan('Logo harus gambar JPG atau PNG.', 'salah'); return; }
+    if (f.size > 2 * 1024 * 1024) { pesan('Ukuran logo maksimal 2 MB.', 'salah'); return; }
+    kecilkan(f, 480, 144, 'image/png').then(function (d) { S.logoBaru = d; if (S.hal === 'pengaturan') gambar(); }).catch(function (x) { pesan(x.message, 'salah'); });
+  }
+  function kirimLogo(btn, berkas) {
+    sibuk(btn, true, berkas ? 'Menyimpan…' : 'Menghapus…');
+    API.panggil('admin.logo', { berkas: berkas }).then(function (d) {
+      S.cache = {}; S.logoBaru = null; S.logoGagal = null; S.logoKirim = { url: d.logo, isi: berkas }; aturLogo(d.logo); S.b.logo = d.logo; simpan('beranda', S.b);
+      if (S.hal === 'pengaturan') gambar(); pesan(berkas ? 'Logo tersimpan.' : 'Logo dihapus. Tulisan EduTW tampil lagi.');
+    }).catch(function (e) { sibuk(btn, false); pesan(e.kode === 'TIDAK_ADA' ? 'Backend di Apps Script belum diperbarui ke versi 1.4.0.' : e.message, 'salah'); });
+  }
+
   /* ---------- Router ---------- */
   function gambar() {
     var h = location.hash.slice(1) || (S.b ? 'beranda' : 'status'), b = h.split('-'), hal = H[b[0]] ? b[0] : 'status', seq = ++S.seq, el = $('#isi');
     if (hal !== 'status' && hal !== 'masuk' && !S.b) { ke('masuk'); return; }
-    if ({ dashboard: 1, materi: 1, karyawan: 1 }[hal] && S.b.saya.peran !== 'admin' || hal === 'tim' && S.b.saya.peran !== 'pengawas') { ke('beranda'); return; }
+    if ({ dashboard: 1, materi: 1, karyawan: 1, pengaturan: 1 }[hal] && S.b.saya.peran !== 'admin' || hal === 'tim' && S.b.saya.peran !== 'pengawas') { ke('beranda'); return; }
     var pindah = S.hal !== h; S.hal = h; gambarKepala(hal); var kini = $('nav [aria-current]'); if (kini) kini.parentNode.scrollLeft = kini.offsetLeft - 60;
     if (hal !== 'evaluasi' && S.ujian && S.ujian.hasil) S.ujian = null;
     var t = setTimeout(function () { if (seq === S.seq && pindah) el.innerHTML = '<p class="tunggu">Memuat…</p>'; }, 90);
@@ -327,6 +361,7 @@
     },
     simpanMateri: function (b) { simpanMateri(b, false); }, rilis: function (b) { simpanMateri(b, true); },
     tarik: function (b) { sibuk(b, true, 'Menarik…'); API.panggil('admin.materi.tarik', { minggu: Number(b.dataset.m) }).then(function (d) { isiCache('admin.materi', d); S.edit = null; return segarkanBeranda(); }).then(gambar).catch(function (e) { sibuk(b, false); pesan(e.message, 'salah'); }); },
+    simpanLogo: function (b) { kirimLogo(b, S.logoBaru); }, hapusLogo: function (b) { kirimLogo(b, ''); }, batalLogo: function () { S.logoBaru = null; gambar(); },
     formKaryawan: function (b) { formKaryawan(b.dataset.id); }, unggahData: formUnggah, bacaTempel: function () { periksaUnggah(Promise.resolve(BacaTabel.dariTeks($('#uTempel').value))); },
     simpanUnggah: function (b) { sibuk(b, true); API.panggil('admin.karyawan.simpan', { baris: S.unggah }).then(function (d) { isiCache('admin.karyawan', d); tutup(); gambar(); pesan('Data karyawan tersimpan.'); }).catch(function (e) { sibuk(b, false); pesan(e.message, 'salah'); }); },
     kodeSemua: function (b) { buatKode(b, { semuaBelum: true }); }, kodeSatu: function (b) { buatKode(b, { ids: [b.dataset.id] }); }, salinKode: function () { salin(S.kode.map(function (k) { return [k.id, k.nama, k.departemen, k.kode].join('\t'); }).join('\n')); },
@@ -340,7 +375,8 @@
     if (t.id === 'fM' || t.id === 'fD' || t.id === 'fS') isiStatus();
     if (t.id === 'fTim') { S.fTim = Number(t.value); gambar(); } if (t.id === 'fDash') { S.fDash = Number(t.value); gambar(); }
     if (t.name === 'jwb') { var u = S.ujian; u.jawaban[u.soal[u.ke].id] = Number(t.value); simpan('ujian', u); $('#uInfo').textContent = Object.keys(u.jawaban).length + ' dari ' + u.soal.length + ' soal terjawab. Lulus bila minimal ' + u.minimal + ' benar.'; $$('.titik button')[u.ke].classList.add('isi'); }
-    if (t.id === 'ePoster' && t.files[0]) { bacaEditor(); kecilkan(t.files[0]).then(function (d) { S.edit.posterBerkas = d; gambar(); }).catch(function (x) { pesan(x.message, 'salah'); }); }
+    if (t.id === 'ePoster' && t.files[0]) { bacaEditor(); kecilkan(t.files[0], 1600, 1600, 'image/jpeg').then(function (d) { S.edit.posterBerkas = d; gambar(); }).catch(function (x) { pesan(x.message, 'salah'); }); }
+    if (t.id === 'pLogo' && t.files[0]) pilihLogo(t.files[0]);
     if (t.id === 'uFile' && t.files[0]) periksaUnggah(BacaTabel.dariBerkas(t.files[0]));
   });
   document.addEventListener('submit', function (e) {
@@ -353,7 +389,7 @@
       p = API.panggil('admin.karyawan.simpan', { baris: [o], lengkap: ada, aktif: ada ? $('#k_aktif').checked : true }).then(function (d) { isiCache('admin.karyawan', d); tutup(); gambar(); pesan('Data karyawan tersimpan.'); }); }
     sibuk(b, true, f.id === 'fMasuk' ? 'Memeriksa…' : ''); p.catch(function (x) { sibuk(b, false); g.textContent = x.message; });
   });
-  window.addEventListener('hashchange', function () { tutup(); if (location.hash.indexOf('#materi-') !== 0) S.edit = null; gambar(); });
+  window.addEventListener('hashchange', function () { tutup(); if (location.hash.indexOf('#materi-') !== 0) S.edit = null; S.logoBaru = null; gambar(); });
 
   /* ---------- Mulai ---------- */
   if (!API.demo) { API.token = ambil('token') || ''; S.b = API.token ? ambil('beranda') : null; if (S.b) segarkanBeranda().then(function () { if (S.b && S.hal !== 'evaluasi' && S.hal.indexOf('materi-')) gambar(); }); }
