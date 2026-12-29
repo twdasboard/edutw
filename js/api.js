@@ -1,6 +1,6 @@
 /* Penghubung ke Apps Script. Bila alamat API kosong, permintaan dijawab oleh mode demo di peramban. */
 var API = {
-  versi: '1.4.0',
+  versi: '1.5.2',
   token: '',
   demo: !(window.EDUTW && window.EDUTW.API),
   siap: null,

@@ -40,13 +40,13 @@
   /* ---------- Kepala dan menu ---------- */
   function menu() {
     var m = [['status', 'Status']], p = S.b && S.b.saya.peran;
-    if (S.b) m = [['beranda', 'Belajar']].concat(p === 'pengawas' ? [['tim', 'Tim saya', !S.b.fitur.tim]] : [], p === 'admin' ? [['dashboard', 'Dashboard'], ['materi', 'Materi'], ['karyawan', 'Karyawan'], ['pengaturan', 'Pengaturan']] : [], m, [['sop', 'Buku saku SOP', true]]);
+    if (S.b) m = [['beranda', 'Belajar']].concat(p === 'pengawas' ? [['tim', 'Tim saya', !S.b.fitur.tim]] : [], p === 'admin' ? [['dashboard', 'Dashboard'], ['materi', 'Materi'], ['karyawan', 'Karyawan'], ['pengaturan', 'Pengaturan']] : [], m, [['sop', 'Buku saku SOP', !S.b.fitur.sop && p !== 'admin']]);
     return m;
   }
-  /* Logo diingat di peramban supaya langsung tampil saat EduTW dibuka lagi. Bila gambarnya gagal dimuat, tulisan EduTW dipakai. */
+  /* Logo diingat di peramban supaya langsung tampil saat EduTW dibuka lagi. Bila gambarnya gagal dimuat, hanya tulisan EduTW yang tampil. */
   try { S.logo = API.demo ? '' : localStorage.getItem('edutw_logo') || ''; } catch (e) { S.logo = ''; }
   function urlLogo() { return posterAman(S.logoKirim && S.logoKirim.url === S.logo ? S.logoKirim.isi : S.logo); }   // gambar di Drive kadang baru siap beberapa detik setelah diunggah
-  function isiMerek() { var u = urlLogo(); return (u && S.logoGagal !== u ? '<img class="logo" src="' + esc(u) + '" alt="EduTW">' : 'Edu<b>TW</b>') + ' <small>v' + API.versi + '</small>'; }
+  function isiMerek() { var u = urlLogo(); return (u && S.logoGagal !== u ? '<img class="logo" src="' + esc(u) + '" alt="">' : '') + '<span>Edu<b>TW</b> <small>v' + API.versi + '</small></span>'; }
   function aturLogo(u) {
     if (u === undefined || u === S.logo) return;      // backend lama belum mengirim logo
     S.logo = u; if (!API.demo) try { localStorage.setItem('edutw_logo', u); } catch (e) { }
@@ -172,7 +172,106 @@
     });
   };
   function tunggu(j, t) { return '<div class="wadah"><h1>' + j + '</h1><p class="kosong">' + t + '</p></div>'; }
-  H.sop = function () { return tunggu('Buku saku SOP', 'Menu ini aktif setelah daftar SOP tersedia.'); };
+
+  /* ---------- Buku saku SOP ---------- */
+  H.sop = function () {
+    var admin = S.b.saya.peran === 'admin', unggah = '<button class="' + (S.b.fitur.sop ? 'tepi' : 'tombol') + '" data-aksi="unggahSop">' + ikon('unggah') + 'Unggah Register SOP</button>';
+    if (!S.b.fitur.sop) return admin ? '<div class="wadah"><h1>Buku saku SOP</h1><p class="kosong">Belum ada daftar SOP. Unggah file Register SOP untuk membuka menu ini bagi semua karyawan.</p><div class="baris">' + unggah + '</div></div>' : tunggu('Buku saku SOP', 'Menu ini aktif setelah daftar SOP tersedia.');
+    return baca('sop.daftar').then(function (d) {
+      var f = S.fSop = S.fSop || { b: '', q: '' }, bag = bagianSop(d.sop); if (bag.indexOf(f.b) < 0) f.b = '';
+      return '<div class="wadah"><div class="judul-baris"><h1>Buku saku SOP</h1>' + (admin ? '<div class="baris">' + unggah + '<button class="tepi" data-aksi="cariDrive">Cari di Drive</button><button class="tepi" data-aksi="unggahTautan">' + ikon('unggah') + 'Unggah tautan</button></div>' : '') + '</div><div class="saring"><label for="fSq">Cari nomor atau judul<input id="fSq" type="search" placeholder="Contoh: tanggap darurat" value="' + esc(f.q) + '"></label>' +
+        pilih('fSb', 'Bagian', [['', 'Semua bagian']].concat(bag.map(function (x) { return [x, x]; })), f.b) + '</div><div id="hSop"></div></div>';
+    });
+  };
+  function bagianSop(l) { return Array.from(new Set(l.map(function (s) { return s.bagian; }))); }
+  /* Bagian milik karyawan sendiri tampil paling atas dan langsung terbuka. Saat mencari, semua bagian yang cocok terbuka. */
+  function isiSop() {
+    var c = S.cache['sop.daftar'], w = $('#hSop'); if (!c || !w) return;
+    var f = S.fSop = { b: $('#fSb').value, q: $('#fSq').value }, kata = f.q.toLowerCase().split(/\s+/).filter(String), dep = S.b.saya.departemen.trim().toUpperCase();
+    var l = c.d.sop.filter(function (s) { var t = (s.nomor + ' ' + s.judul).toLowerCase(); return (!f.b || s.bagian === f.b) && kata.every(function (k) { return t.indexOf(k) >= 0; }); });
+    var isi = l.filter(function (s) { return s.tautan; }).length;
+    var milik = function (b) { return b.toUpperCase() === dep; }, bag = bagianSop(l); bag = bag.filter(milik).concat(bag.filter(function (b) { return !milik(b); }));
+    w.innerHTML = '<p class="hitung">' + l.length + ' SOP' + (l.length < c.d.sop.length ? ' dari ' + c.d.sop.length : '') + (isi ? '. ' + isi + ' bisa dibuka, ketuk judulnya.' : '') + '</p>' + (l.length ? bag.map(function (b) {
+      var x = l.filter(function (s) { return s.bagian === b; });
+      return '<details class="sop"' + (kata.length || f.b || milik(b) || bag.length === 1 ? ' open' : '') + '><summary><b>' + esc(b) + '</b><small>' + x.length + ' SOP' + (milik(b) ? ', departemen Anda' : '') + '</small></summary><ul class="daftar">' + x.map(function (s) { var t = '<span><b>' + esc(s.judul) + '</b><small>' + esc(s.nomor) + '</small></span>'; return /^https:\/\//.test(s.tautan || '') ? '<li><a class="buka" href="' + esc(s.tautan) + '" target="_blank" rel="noopener">' + t + ikon('panah') + '</a></li>' : '<li>' + t + '</li>'; }).join('') + '</ul></details>';
+    }).join('') : '<p class="kosong">Tidak ada SOP yang cocok. Coba kata lain atau pilih semua bagian.</p>');
+  }
+  function formSop() {
+    dialog('Unggah Register SOP', '<p>Pilih file Register SOP (.xlsm atau .xlsx). EduTW membaca semua tab yang terlihat. Nama tab menjadi bagiannya, dan tab tersembunyi dilewati.</p><p class="bantu">Setiap SOP ditulis dalam satu sel, nomor lalu judul. Contoh: TW/HSE/SOP/001 Tanggap darurat.</p><label class="tepi berkas">' + ikon('unggah') + 'Pilih file<input id="sFile" type="file" accept=".xlsm,.xlsx"></label><div id="uHasil"></div>');
+  }
+  function periksaSop(p) {
+    var w = $('#uHasil'), info; S.unggahSop = null; w.innerHTML = '<p class="tunggu">Memeriksa Register SOP…</p>';
+    p.then(function (l) { info = BacaTabel.sop(l); if (!info.data.length) throw new Error('Tidak ada SOP yang terbaca. Pastikan isinya seperti "TW/HSE/SOP/001 Tanggap darurat".'); return API.panggil('admin.sop.periksa', { baris: info.data }, true); }).then(function (h) {
+      var buang = {}; h.salah.forEach(function (x) { buang[x.data.urut] = 1; });
+      var baik = info.data.filter(function (x, i) { return !buang[i + 1]; }), per = {}, nomor = {}; S.unggahSop = baik;
+      baik.forEach(function (s) { per[s.bagian] = (per[s.bagian] || 0) + 1; var n = nomor[s.nomor.toUpperCase()] = nomor[s.nomor.toUpperCase()] || []; n.push(s); });
+      var kembar = Object.keys(nomor).filter(function (n) { return nomor[n].length > 1; }), daftar = function (j, t, l) { return l.length ? '<details class="rinci"><summary>' + j + '</summary><p class="bantu">' + t + '</p><ul class="salah">' + l.slice(0, 100).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></details>' : ''; };
+      var berubah = h.baru + h.berubah + h.hilang.length, satu = function (s) { return s.bagian + ': ' + s.nomor + ' ' + s.judul; };
+      w.innerHTML = '<div class="kotak ya"><span><b>' + baik.length + ' SOP terbaca</b><br>' + Object.keys(per).map(function (b) { return esc(b) + ' ' + per[b]; }).join(', ') + '.<br>' + h.baru + ' baru, ' + h.berubah + ' berubah, ' + h.tetap + ' tetap.</span></div>' +
+        (h.hilang.length ? '<div class="kotak awas"><span><b>' + h.hilang.length + ' SOP lama akan disembunyikan</b><br>SOP ini tidak ada di file yang baru. Batalkan bila file yang dipilih belum lengkap.</span></div>' + daftar('Lihat yang disembunyikan', 'Datanya tetap tersimpan di Google Sheets.', h.hilang.map(satu)) : '') +
+        daftar(kembar.length + ' nomor dipakai di lebih dari satu bagian', 'Semuanya tetap ditampilkan di bagiannya masing-masing.', kembar.map(function (n) { return nomor[n][0].nomor + ': ' + nomor[n].map(function (s) { return s.judul + ' (' + s.bagian + ')'; }).join(' / '); })) +
+        daftar(info.lewat.length + ' baris dilewati karena bukan SOP', 'Nomornya tidak memuat /SOP/.', info.lewat.map(function (x) { return x.bagian + ': ' + x.teks; })) +
+        daftar(h.salah.length + ' baris perlu diperbaiki', 'Baris ini tidak ikut disimpan.', h.salah.map(function (x) { return satu(x.data) + '. ' + x.pesan + '.'; })) +
+        '<button class="tombol besar" data-aksi="simpanSop">' + (berubah || !S.b.fitur.sop ? 'Simpan ' + baik.length + ' SOP' : 'Simpan ulang') + '</button>';
+    }).catch(function (e) { w.innerHTML = '<p class="galat">' + esc(galatSop(e)) + '</p>'; });
+  }
+  function formCari() {
+    dialog('Cari file SOP di Drive', '<p>EduTW mencocokkan nama file di Google Drive dengan nomor dan judul SOP. File hanya dibaca, tidak diubah atau dipindahkan.</p><form id="fCari"><label for="cFolder">Tautan folder SOP (boleh kosong)<input id="cFolder" type="url" placeholder="https://drive.google.com/drive/folders/…"></label><p class="bantu">Isi bila semua SOP ada di satu folder, supaya lebih cepat dan tepat. Bila kosong, semua file PDF dan Word di Drive milik akun EduTW diperiksa.</p><p class="galat" role="alert"></p><button class="tombol besar">Mulai cari</button></form><div id="uHasil"></div>');
+  }
+  function cariDrive(folder) {
+    var w = $('#uHasil'), berkas = [], n = 0, tanda = S.cariKe = (S.cariKe || 0) + 1;
+    var maju = function (lanjut) {
+      if (tanda !== S.cariKe || !w.isConnected) return Promise.reject(new Error('Pencarian dihentikan.'));
+      w.innerHTML = '<p class="tunggu">Mencari di Drive… ' + n + ' file diperiksa. Jangan tutup jendela ini.</p>';
+      return API.panggil('admin.sop.cari', { folder: folder, lanjut: lanjut }, true).then(function (r) { berkas = berkas.concat(r.berkas); n += r.diperiksa; return r.lanjut ? maju(r.lanjut) : null; });
+    };
+    return maju(null).then(function () { hasilCari(berkas, n); });
+  }
+  /* Satu SOP cocok bila tepat satu file yang pasti, dan tidak ada calon lain. Selain itu admin yang memilih. */
+  function hasilCari(berkas, n) {
+    var per = {}, dilihat = {}, sop = S.cache['sop.daftar'].d.sop, k = S.cari = { cocok: [], pilih: [], tidak: [] };
+    berkas.forEach(function (f) { f.sop.forEach(function (c) { if (dilihat[c.id + f.url]) return; dilihat[c.id + f.url] = 1; (per[c.id] = per[c.id] || []).push({ nama: f.nama, url: f.url, pasti: c.pasti, alasan: c.alasan }); }); });
+    var pakai = {}; sop.forEach(function (s) { (per[(s.bagian + '|' + s.nomor).toUpperCase()] || []).forEach(function (c) { if (c.pasti) pakai[c.url] = (pakai[c.url] || 0) + 1; }); });
+    sop.forEach(function (s) {
+      var c = per[(s.bagian + '|' + s.nomor).toUpperCase()] || [], o = { s: s, c: c };
+      if (!c.length) k.tidak.push(o); else if (c.length === 1 && c[0].pasti && pakai[c[0].url] === 1) k.cocok.push(o); else k.pilih.push(o);
+    });
+    var nama = function (o) { return '<b>' + esc(o.s.judul) + '</b><small>' + esc(o.s.bagian + ': ' + o.s.nomor) + '</small>'; };
+    $('#uHasil').innerHTML = '<div class="kotak ya"><span><b>' + k.cocok.length + ' SOP cocok</b><br>' + k.pilih.length + ' perlu Anda pilih, ' + k.tidak.length + ' tidak ketemu. ' + n + ' file diperiksa.</span></div>' +
+      (k.cocok.length ? '<details class="rinci"><summary>Lihat yang cocok</summary><ul class="cari">' + k.cocok.map(function (o) { return '<li>' + nama(o) + tautFile(o.c[0]) + '</li>'; }).join('') + '</ul></details>' : '') +
+      (k.pilih.length ? '<details class="rinci"><summary>' + k.pilih.length + ' SOP perlu dipilih</summary><p class="bantu">Yang tidak dipilih tidak disimpan.</p><ul class="cari">' + k.pilih.map(function (o, i) {
+        return '<li>' + nama(o) + o.c.map(function (c, j) { return '<div class="calon"><label><input type="radio" name="c' + i + '" value="' + j + '"><span>Pakai</span></label><span>' + tautFile(c) + '<small>' + esc(c.alasan || 'Lebih dari satu file cocok') + '</small></span></div>'; }).join('') + '</li>'; }).join('') + '</ul></details>' : '') +
+      (k.tidak.length ? '<details class="rinci"><summary>' + k.tidak.length + ' SOP tidak ketemu</summary><ul class="cari">' + k.tidak.map(function (o) { return '<li>' + nama(o) + '</li>'; }).join('') + '</ul></details>' : '') +
+      '<div class="baris">' + (k.cocok.length + k.pilih.length ? '<button class="tombol" data-aksi="simpanCari">Simpan tautan</button>' : '') + '<button class="tepi" data-aksi="csvCari">Unduh daftar CSV</button></div>';
+  }
+  function tautFile(c) { return '<a href="' + esc(/^https:\/\//.test(c.url) ? c.url : '#') + '" target="_blank" rel="noopener">' + esc(c.nama) + '</a>'; }
+  function pilihanCari() {
+    var l = S.cari.cocok.map(function (o) { return { o: o, url: o.c[0].url, st: 'Cocok' }; });
+    S.cari.pilih.forEach(function (o, i) { var r = $('input[name=c' + i + ']:checked'); l.push({ o: o, url: r ? o.c[Number(r.value)].url : '', st: r ? 'Dipilih admin' : 'Perlu dipilih' }); });
+    return l.concat(S.cari.tidak.map(function (o) { return { o: o, url: '', st: 'Tidak ketemu' }; }));
+  }
+  function csvCari() {
+    var q = function (v) { v = String(v); return '"' + (/^[=+\-@]/.test(v) ? "'" + v : v).replace(/"/g, '""') + '"'; };
+    var t = '\uFEFF' + [['Bagian', 'Nomor', 'Judul', 'Status', 'Tautan', 'Calon file']].concat(pilihanCari().map(function (x) { return [x.o.s.bagian, x.o.s.nomor, x.o.s.judul, x.st, x.url, x.url ? '' : x.o.c.map(function (c) { return c.nama + ' ' + c.url; }).join(' | ')]; })).map(function (r) { return r.map(q).join(','); }).join('\r\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/csv' })); a.download = 'Tautan SOP.csv'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+  }
+  function kirimTautan(b, baris) {
+    sibuk(b, true); API.panggil('admin.sop.tautan.simpan', { baris: baris }, true).then(function (d) { isiCache('sop.daftar', d); tutup(); gambar(); pesan(d.sop.filter(function (s) { return s.tautan; }).length + ' SOP bisa dibuka.'); }).catch(function (e) { sibuk(b, false); pesan(galatSop(e), 'salah'); });
+  }
+  function formTautan() {
+    dialog('Unggah tautan SOP', '<p>Pilih file daftar tautan (.csv atau .xlsx) yang punya kolom Bagian, Nomor, dan Tautan. SOP dicocokkan dari bagian dan nomornya.</p><p class="bantu">Baris tanpa tautan dilewati. Pastikan karyawan punya izin melihat file di Drive.</p><label class="tepi berkas">' + ikon('unggah') + 'Pilih file<input id="tFile" type="file" accept=".csv,.xlsx"></label><div id="uHasil"></div>');
+  }
+  function periksaTautan(p) {
+    var w = $('#uHasil'), data; S.unggahTautan = null; w.innerHTML = '<p class="tunggu">Memeriksa tautan…</p>';
+    p.then(function (l) { data = BacaTabel.tautan(l); if (!data.length) throw new Error('Tidak ada tautan yang terbaca. Pastikan baris judulnya memuat Bagian, Nomor, dan Tautan.'); return API.panggil('admin.sop.tautan.periksa', { baris: data }, true); }).then(function (h) {
+      var kunci = function (x) { return (x.bagian + '|' + x.nomor).toUpperCase(); }, buang = {}; h.salah.forEach(function (x) { buang[kunci(x)] = 1; });
+      S.unggahTautan = data.filter(function (x) { return x.tautan && !buang[kunci(x)]; });      // nomor ganda dibuang semuanya, supaya tidak menebak
+      w.innerHTML = '<div class="kotak ya"><span><b>' + S.unggahTautan.length + ' tautan siap dipakai</b><br>' + h.tetap + ' sudah tersimpan. ' + h.kosong + ' SOP belum punya tautan.</span></div>' +
+        (h.salah.length ? '<details class="rinci" open><summary>' + h.salah.length + ' baris tidak disimpan</summary><ul class="salah">' + h.salah.slice(0, 100).map(function (x) { return '<li>' + esc(x.bagian + ': ' + x.nomor + '. ' + x.pesan + '.') + '</li>'; }).join('') + '</ul></details>' : '') +
+        (S.unggahTautan.length ? '<button class="tombol besar" data-aksi="simpanTautan">Simpan ' + S.unggahTautan.length + ' tautan</button>' : '');
+    }).catch(function (e) { w.innerHTML = '<p class="galat">' + esc(galatSop(e)) + '</p>'; });
+  }
+  function galatSop(e) { return e.kode === 'TIDAK_ADA' ? 'Backend di Apps Script belum diperbarui ke versi ' + API.versi + '.' : e.message; }
   function formObservasi(id) {
     var d = S.cache['tim.daftar'].d, o = d.orang.filter(function (x) { return x.id === id; })[0], grup = function (nm, j, l) { return '<fieldset class="pil"><legend>' + j + '</legend>' + l.map(function (x) { return '<label><input type="radio" name="' + nm + '" value="' + esc(x) + '"><span>' + esc(x) + '</span></label>'; }).join('') + '</fieldset>'; };
     dialog('Observasi ' + o.nama, '<form id="fObs" data-id="' + esc(id) + '"><p>Minggu ' + S.fTim + '</p>' + grup('pemahaman', 'Pemahaman materi', d.pemahaman) + grup('penerapan', 'Penerapan di lapangan', d.penerapan) + '<label for="obsCat">Catatan (boleh kosong)<textarea id="obsCat" rows="3" maxlength="500"></textarea></label><p class="galat" role="alert"></p><button class="tombol besar">Simpan observasi</button></form>');
@@ -311,8 +410,8 @@
   /* ---------- Admin: pengaturan ---------- */
   H.pengaturan = function () {
     var baru = S.logoBaru, u = baru ? posterAman(baru) : urlLogo();
-    return '<div class="wadah"><h1>Pengaturan</h1><h2>Logo</h2><p>Logo tampil di kiri atas semua halaman, menggantikan tulisan EduTW.</p>' +
-      '<div class="p-logo">' + (u ? '<img class="logo" src="' + esc(u) + '" alt="' + (baru ? 'Logo baru' : 'Logo saat ini') + '">' : '<span class="merek">Edu<b>TW</b></span>') + '</div>' +
+    return '<div class="wadah"><h1>Pengaturan</h1><h2>Logo</h2><p>Logo tampil di kiri atas semua halaman, di samping tulisan EduTW.</p>' +
+      '<div class="p-logo"><span class="merek">' + (u ? '<img class="logo" src="' + esc(u) + '" alt="' + (baru ? 'Logo baru' : 'Logo saat ini') + '">' : '') + '<span>Edu<b>TW</b></span></span></div>' +
       '<p class="bantu">' + (baru ? 'Ini contoh tampilannya. Logo baru dipakai setelah disimpan.' : 'Pakai JPG atau PNG, maksimal 2 MB. Logo mendatar paling mudah dibaca. Bagian yang transparan menjadi putih.') + '</p>' +
       '<div class="baris">' + (baru ? '<button class="tombol" data-aksi="simpanLogo">Simpan logo</button><button class="tepi" data-aksi="batalLogo">Batal</button>'
         : '<label class="tepi berkas">' + ikon('unggah') + (S.logo ? 'Ganti logo' : 'Pilih logo') + '<input id="pLogo" type="file" accept="image/jpeg,image/png"></label>' + (S.logo ? '<button class="polos merah" data-aksi="hapusLogo">Hapus logo</button>' : '')) + '</div></div>';
@@ -326,7 +425,7 @@
     sibuk(btn, true, berkas ? 'Menyimpan…' : 'Menghapus…');
     API.panggil('admin.logo', { berkas: berkas }).then(function (d) {
       S.cache = {}; S.logoBaru = null; S.logoGagal = null; S.logoKirim = { url: d.logo, isi: berkas }; aturLogo(d.logo); S.b.logo = d.logo; simpan('beranda', S.b);
-      if (S.hal === 'pengaturan') gambar(); pesan(berkas ? 'Logo tersimpan.' : 'Logo dihapus. Tulisan EduTW tampil lagi.');
+      if (S.hal === 'pengaturan') gambar(); pesan(berkas ? 'Logo tersimpan.' : 'Logo dihapus.');
     }).catch(function (e) { sibuk(btn, false); pesan(e.kode === 'TIDAK_ADA' ? 'Backend di Apps Script belum diperbarui ke versi 1.4.0.' : e.message, 'salah'); });
   }
 
@@ -341,7 +440,7 @@
     Promise.resolve().then(function () { return H[hal](b[1]); }).then(function (html) {
       clearTimeout(t); if (seq !== S.seq || html === null) return;
       el.innerHTML = html; if (pindah) { window.scrollTo(0, 0); el.focus({ preventScroll: true }); }
-      if (hal === 'status') isiStatus(); if (hal === 'karyawan') isiKaryawan();
+      if (hal === 'status') isiStatus(); if (hal === 'sop') isiSop(); if (hal === 'karyawan') isiKaryawan();
     }).catch(function (e) { clearTimeout(t); if (seq === S.seq && e.kode !== 'LOGIN') el.innerHTML = '<div class="wadah"><p class="kosong">' + esc(e.message) + '</p><button class="tombol" data-aksi="ulang">Coba lagi</button></div>'; });
   }
 
@@ -364,23 +463,30 @@
     simpanLogo: function (b) { kirimLogo(b, S.logoBaru); }, hapusLogo: function (b) { kirimLogo(b, ''); }, batalLogo: function () { S.logoBaru = null; gambar(); },
     formKaryawan: function (b) { formKaryawan(b.dataset.id); }, unggahData: formUnggah, bacaTempel: function () { periksaUnggah(Promise.resolve(BacaTabel.dariTeks($('#uTempel').value))); },
     simpanUnggah: function (b) { sibuk(b, true); API.panggil('admin.karyawan.simpan', { baris: S.unggah }).then(function (d) { isiCache('admin.karyawan', d); tutup(); gambar(); pesan('Data karyawan tersimpan.'); }).catch(function (e) { sibuk(b, false); pesan(e.message, 'salah'); }); },
+    unggahTautan: formTautan, simpanTautan: function (b) { kirimTautan(b, S.unggahTautan); }, cariDrive: formCari, csvCari: csvCari,
+    simpanCari: function (b) { var l = pilihanCari().filter(function (x) { return x.url; }).map(function (x) { return { bagian: x.o.s.bagian, nomor: x.o.s.nomor, tautan: x.url }; }); if (l.length) kirimTautan(b, l); else pesan('Belum ada tautan yang dipilih.', 'salah'); },
+    unggahSop: formSop, simpanSop: function (b) { sibuk(b, true); API.panggil('admin.sop.simpan', { baris: S.unggahSop }, true).then(function (d) { isiCache('sop.daftar', d); S.b.fitur = d.fitur; simpan('beranda', S.b); tutup(); gambar(); pesan(d.sop.length + ' SOP tersimpan.'); }).catch(function (e) { sibuk(b, false); pesan(galatSop(e), 'salah'); }); },
     kodeSemua: function (b) { buatKode(b, { semuaBelum: true }); }, kodeSatu: function (b) { buatKode(b, { ids: [b.dataset.id] }); }, salinKode: function () { salin(S.kode.map(function (k) { return [k.id, k.nama, k.departemen, k.kode].join('\t'); }).join('\n')); },
     fitur: function (b) { sibuk(b, true); API.panggil('admin.fitur', { aktif: !!b.dataset.v }).then(function (d) { isiCache('admin.karyawan', d); S.b.fitur = d.fitur; gambar(); }).catch(function (e) { sibuk(b, false); pesan(e.message, 'salah'); }); }
   };
   document.addEventListener('click', function (e) { var b = e.target.closest('[data-aksi]'); if (b && !b.disabled) { e.preventDefault(); A[b.dataset.aksi](b); } });
-  document.addEventListener('input', function (e) { if (e.target.id === 'fN') isiStatus(); if (e.target.id === 'fK') isiKaryawan(); });
+  document.addEventListener('input', function (e) { if (e.target.id === 'fN') isiStatus(); if (e.target.id === 'fK') isiKaryawan(); if (e.target.id === 'fSq') isiSop(); });
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.id === 'k_aktif') { var kl = $('#k_keluar'); if (t.checked) kl.value = ''; else if (!kl.value) kl.value = S.cache['admin.karyawan'].d.mingguKini || ''; }
+    if (t.id === 'fSb') isiSop();
     if (t.id === 'fM' || t.id === 'fD' || t.id === 'fS') isiStatus();
     if (t.id === 'fTim') { S.fTim = Number(t.value); gambar(); } if (t.id === 'fDash') { S.fDash = Number(t.value); gambar(); }
     if (t.name === 'jwb') { var u = S.ujian; u.jawaban[u.soal[u.ke].id] = Number(t.value); simpan('ujian', u); $('#uInfo').textContent = Object.keys(u.jawaban).length + ' dari ' + u.soal.length + ' soal terjawab. Lulus bila minimal ' + u.minimal + ' benar.'; $$('.titik button')[u.ke].classList.add('isi'); }
     if (t.id === 'ePoster' && t.files[0]) { bacaEditor(); kecilkan(t.files[0], 1600, 1600, 'image/jpeg').then(function (d) { S.edit.posterBerkas = d; gambar(); }).catch(function (x) { pesan(x.message, 'salah'); }); }
     if (t.id === 'pLogo' && t.files[0]) pilihLogo(t.files[0]);
+    if (t.id === 'sFile' && t.files[0]) periksaSop(BacaTabel.dariBerkas(t.files[0], true));
+    if (t.id === 'tFile' && t.files[0]) periksaTautan(BacaTabel.dariBerkas(t.files[0], true));
     if (t.id === 'uFile' && t.files[0]) periksaUnggah(BacaTabel.dariBerkas(t.files[0]));
   });
   document.addEventListener('submit', function (e) {
     e.preventDefault(); var f = e.target, b = $('button:not([type=button])', f), g = $('.galat', f), v = function (id) { return $('#' + id).value; }, p; g.textContent = '';
+    if (f.id === 'fCari') p = cariDrive(v('cFolder').trim()).catch(function (x) { $('#uHasil').innerHTML = ''; throw new Error(galatSop(x)); }).then(function () { sibuk(b, false); });
     if (f.id === 'fMasuk') p = API.panggil('auth.masuk', { noId: v('noId'), pin: v('pin') }).then(function (d) { masukkan(d); ke('beranda'); });
     if (f.id === 'fAktif') { if (v('pin') !== v('pin2')) { g.textContent = 'Kedua PIN belum sama.'; return; } p = API.panggil('auth.aktivasi', { noId: v('noId'), kode: v('kode'), pin: v('pin') }).then(function (d) { masukkan(d); ke('beranda'); }); }
     if (f.id === 'fObs') { var r = function (n) { var x = $('input[name=' + n + ']:checked', f); return x ? x.value : ''; }; p = API.panggil('tim.observasi', { karyawan: f.dataset.id, minggu: S.fTim, pemahaman: r('pemahaman'), penerapan: r('penerapan'), catatan: v('obsCat') }).then(function (d) { isiCache('tim.daftar', d); tutup(); gambar(); pesan('Observasi tersimpan.'); }); }

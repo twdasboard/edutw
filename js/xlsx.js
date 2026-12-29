@@ -1,4 +1,4 @@
-/* Pembaca Excel (.xlsx) dan CSV sederhana, tanpa pustaka luar. Hasil: [{nama, baris: [[sel, ...], ...]}] */
+/* Pembaca Excel (.xlsx, .xlsm) dan CSV sederhana, tanpa pustaka luar. Hasil: [{nama, baris: [[sel, ...], ...]}] */
 var BacaTabel = {
   dariTeks: function (t) {
     t = t.replace(/^\uFEFF/, '');
@@ -15,14 +15,15 @@ var BacaTabel = {
     if (s !== '' || r.length) { r.push(s); baris.push(r); }
     return [{ nama: 'Data', baris: baris }];
   },
-  dariBerkas: function (f) {
-    if (!/\.xlsx$/i.test(f.name)) {
+  dariBerkas: function (f, semua) {
+    if (!/\.xls[xm]$/i.test(f.name)) {
       if (/\.xls$/i.test(f.name)) return Promise.reject(new Error('Format .xls lama belum didukung. Simpan ulang sebagai .xlsx.'));
       return f.text().then(this.dariTeks);
     }
-    return f.arrayBuffer().then(function (b) { return BacaTabel.xlsx(new Uint8Array(b)); });
+    return f.arrayBuffer().then(function (b) { return BacaTabel.xlsx(new Uint8Array(b), semua); });
   },
-  xlsx: async function (u8) {
+  /* semua: baca semua tab yang tidak disembunyikan (Register SOP). Tanpa itu, cukup 5 tab pertama. */
+  xlsx: async function (u8, semua) {
     var dv = new DataView(u8.buffer), e = u8.length - 22, isi = {}, td = new TextDecoder();
     while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
     if (e < 0) throw new Error('File Excel tidak bisa dibaca.');
@@ -43,11 +44,12 @@ var BacaTabel = {
     if (!wb || !rel) throw new Error('File Excel tidak bisa dibaca.');
     ambil(rel, 'Relationship').forEach(function (r) { arah[r.getAttribute('Id')] = r.getAttribute('Target').replace(/^\/?(xl\/)?/, 'xl/'); });
     var kata = ss ? ambil(ss, 'si').map(teks) : [];
-    var lembar = ambil(wb, 'sheet').map(function (s) { return { nama: s.getAttribute('name'), jalur: arah[s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')] }; });
+    var lembar = ambil(wb, 'sheet').map(function (s) { return { nama: s.getAttribute('name'), sembunyi: /hidden/i.test(s.getAttribute('state') || ''), jalur: arah[s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')] }; });
     var utama = lembar.filter(function (s) { return /^datadashboard$/i.test(s.nama); });       // file lama EduTW: cukup baca daftar karyawannya
-    if (utama.length) lembar = utama;
+    if (semua) lembar = lembar.filter(function (s) { return !s.sembunyi; });
+    else if (utama.length) lembar = utama;
     var hasil = [];
-    for (var i = 0; i < Math.min(lembar.length, 5); i++) {
+    for (var i = 0; i < Math.min(lembar.length, semua ? 60 : 5); i++) {
       var x = await buka(lembar[i].jalur); if (!x) continue;
       hasil.push({ nama: lembar[i].nama, baris: ambil(x, 'row').slice(0, 5000).map(function (r) {
         var b = [];
@@ -60,6 +62,32 @@ var BacaTabel = {
       }) });
     }
     return hasil;
+  },
+  /* Register SOP: satu sel berisi nomor dan judul, misalnya "TW/HSE/SOP/001 Tanggap darurat". Nama tab menjadi bagian pemiliknya. */
+  sop: function (lembar) {
+    var data = [], lewat = [];
+    lembar.forEach(function (l) {
+      l.baris.forEach(function (r) {
+        r.forEach(function (v) {
+          v = String(v || '').replace(/\s+/g, ' ').trim();
+          var c = /^(.{1,60}?\/SOP\/\d+[A-Z]?) (.+)$/i.exec(v);
+          if (c) data.push({ bagian: l.nama.trim(), nomor: c[1], judul: c[2] });
+          else if (/^[A-Z]+\/\S+\/\S*\d/i.test(v)) lewat.push({ bagian: l.nama.trim(), teks: v });      // bernomor dokumen, tetapi bukan SOP
+        });
+      });
+    });
+    return { data: data, lewat: lewat };
+  },
+  /* Daftar tautan SOP: kolom Bagian, Nomor, dan Tautan. Kolom lain diabaikan. */
+  tautan: function (lembar) {
+    var peta = [['bagian', /^bagian$/i], ['nomor', /^nomor( sop)?$/i], ['tautan', /^tautan( drive)?$/i]];
+    for (var s = 0; s < lembar.length; s++) for (var i = 0; i < Math.min(15, lembar[s].baris.length); i++) {
+      var kol = {};
+      lembar[s].baris[i].forEach(function (h, j) { h = String(h).trim(); peta.forEach(function (p) { if (kol[p[0]] === undefined && p[1].test(h)) kol[p[0]] = j; }); });
+      if (Object.keys(kol).length < 3) continue;
+      return lembar[s].baris.slice(i + 1).map(function (r) { var o = {}; Object.keys(kol).forEach(function (k) { o[k] = String(r[kol[k]] || '').replace(/\s+/g, ' ').trim(); }); return o; }).filter(function (o) { return o.nomor; });
+    }
+    return [];
   },
   /* Cari baris judul, lalu ubah menjadi data karyawan */
   karyawan: function (lembar) {
