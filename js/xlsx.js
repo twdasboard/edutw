@@ -48,10 +48,10 @@ var BacaTabel = {
     var utama = lembar.filter(function (s) { return /^datadashboard$/i.test(s.nama); });       // file lama EduTW: cukup baca daftar karyawannya
     if (semua) lembar = lembar.filter(function (s) { return !s.sembunyi; });
     else if (utama.length) lembar = utama;
-    var hasil = [];
+    var hasil = [], wp = ambil(wb, 'workbookPr')[0], d1904 = !!wp && /^(1|true)$/.test(wp.getAttribute('date1904') || '');
     for (var i = 0; i < Math.min(lembar.length, semua ? 60 : 5); i++) {
       var x = await buka(lembar[i].jalur); if (!x) continue;
-      hasil.push({ nama: lembar[i].nama, baris: ambil(x, 'row').slice(0, 5000).map(function (r) {
+      hasil.push({ nama: lembar[i].nama, d1904: d1904, baris: ambil(x, 'row').slice(0, 5000).map(function (r) {
         var b = [];
         ambil(r, 'c').forEach(function (c) {
           var h = (c.getAttribute('r') || '').replace(/\d/g, ''), k = 0, v = ambil(c, 'v')[0], t = c.getAttribute('t');
@@ -63,20 +63,40 @@ var BacaTabel = {
     }
     return hasil;
   },
-  /* Register SOP: satu sel berisi nomor dan judul, misalnya "TW/HSE/SOP/001 Tanggap darurat". Nama tab menjadi bagian pemiliknya. */
+  /* Tanggal dari sel: angka tanggal Excel, 31-12-2027, 31/12/27, 2027-12-31, atau 31 Desember 2027. Hasil "2027-12-31", atau '' bila tidak terbaca. Hari selalu ditulis sebelum bulan. */
+  tanggal: function (v, d1904) {
+    v = String(v).trim(); var c, y, m, h;
+    if (/^\d{5}(\.\d+)?$/.test(v)) { var n = Math.floor(v) + (d1904 ? 1462 : 0); return n >= 36526 && n < 73051 ? new Date(Date.UTC(1899, 11, 30) + n * 864e5).toISOString().slice(0, 10) : ''; }
+    if ((c = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[T ].*)?$/.exec(v))) { y = c[1]; m = c[2]; h = c[3]; }
+    else if ((c = /^(\d{1,2})\s*[-\/. ]\s*(\d{1,2})\s*[-\/. ]\s*(\d{4}|\d{2})$/.exec(v))) { h = c[1]; m = c[2]; y = c[3]; }
+    else if ((c = /^(\d{1,2})[-\/. ]+([a-z]{3,9})[-\/., ]+(\d{4}|\d{2})$/i.exec(v))) {
+      h = c[1]; y = c[3]; m = { jan: 1, feb: 2, peb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, ags: 8, agt: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, nop: 11, des: 12, dec: 12 }[c[2].slice(0, 3).toLowerCase()];
+    }
+    if (!m) return '';
+    y = Number(y) + (y.length === 2 ? 2000 : 0); if (y < 2000 || y > 2099) return '';
+    var d = new Date(Date.UTC(y, m - 1, h)); return d.getUTCMonth() === m - 1 && d.getUTCDate() === Number(h) ? d.toISOString().slice(0, 10) : '';
+  },
+  /* Register SOP: satu sel berisi nomor dan judul, misalnya "TW/HSE/SOP/001 Tanggap darurat". Nama tab menjadi bagian pemiliknya.
+     Kolom berjudul "Masa berlaku" boleh ada. Tab tanpa kolom itu dikirim tanpa tanggal, sehingga tanggal yang sudah tersimpan tidak berubah. */
   sop: function (lembar) {
-    var data = [], lewat = [];
+    var data = [], lewat = [], salahTgl = [], kolom = false, judulKol = /^(masa berlaku|berlaku (sampai|hingga|s[.\/]?d)|(tanggal |tgl\.? )?(kedaluwarsa|kadaluwarsa|kadaluarsa|expired|expiry)( date)?$)/i;
     lembar.forEach(function (l) {
+      var kt = -1; l.baris.slice(0, 15).some(function (r) { kt = r.findIndex(function (v) { return judulKol.test(String(v || '').replace(/\s+/g, ' ').trim()); }); return kt >= 0; });
+      if (kt >= 0) kolom = true;
       l.baris.forEach(function (r) {
         r.forEach(function (v) {
           v = String(v || '').replace(/\s+/g, ' ').trim();
           var c = /^(.{1,60}?\/SOP\/\d+[A-Z]?) (.+)$/i.exec(v);
-          if (c) data.push({ bagian: l.nama.trim(), nomor: c[1], judul: c[2] });
+          if (c) {
+            var o = { bagian: l.nama.trim(), nomor: c[1], judul: c[2] }, t = kt < 0 ? '' : String(r[kt] || '').trim();
+            if (kt >= 0) { var g = BacaTabel.tanggal(t, l.d1904); if (g || /^-*$/.test(t)) o.berlaku = g; else salahTgl.push({ sop: o, teks: t }); }
+            data.push(o);
+          }
           else if (/^[A-Z]+\/\S+\/\S*\d/i.test(v)) lewat.push({ bagian: l.nama.trim(), teks: v });      // bernomor dokumen, tetapi bukan SOP
         });
       });
     });
-    return { data: data, lewat: lewat };
+    return { data: data, lewat: lewat, kolom: kolom, salahTgl: salahTgl };
   },
   /* Daftar tautan SOP: kolom Bagian, Nomor, dan Tautan. Kolom lain diabaikan. */
   tautan: function (lembar) {

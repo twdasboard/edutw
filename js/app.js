@@ -178,36 +178,50 @@
     var admin = S.b.saya.peran === 'admin', unggah = '<button class="' + (S.b.fitur.sop ? 'tepi' : 'tombol') + '" data-aksi="unggahSop">' + ikon('unggah') + 'Unggah Register SOP</button>';
     if (!S.b.fitur.sop) return admin ? '<div class="wadah"><h1>Buku saku SOP</h1><p class="kosong">Belum ada daftar SOP. Unggah file Register SOP untuk membuka menu ini bagi semua karyawan.</p><div class="baris">' + unggah + '</div></div>' : tunggu('Buku saku SOP', 'Menu ini aktif setelah daftar SOP tersedia.');
     return baca('sop.daftar').then(function (d) {
-      var f = S.fSop = S.fSop || { b: '', q: '' }, bag = bagianSop(d.sop); if (bag.indexOf(f.b) < 0) f.b = '';
+      var f = S.fSop = S.fSop || { b: '', q: '', m: '' }, bag = bagianSop(d.sop); if (bag.indexOf(f.b) < 0) f.b = '';
+      var ada = d.sop.some(function (s) { return s.berlaku; }); if (!ada) f.m = '';
       return '<div class="wadah"><div class="judul-baris"><h1>Buku saku SOP</h1>' + (admin ? '<div class="baris">' + unggah + '<button class="tepi" data-aksi="cariDrive">Cari di Drive</button><button class="tepi" data-aksi="unggahTautan">' + ikon('unggah') + 'Unggah tautan</button></div>' : '') + '</div><div class="saring"><label for="fSq">Cari nomor atau judul<input id="fSq" type="search" placeholder="Contoh: tanggap darurat" value="' + esc(f.q) + '"></label>' +
-        pilih('fSb', 'Bagian', [['', 'Semua bagian']].concat(bag.map(function (x) { return [x, x]; })), f.b) + '</div><div id="hSop"></div></div>';
+        pilih('fSb', 'Bagian', [['', 'Semua bagian']].concat(bag.map(function (x) { return [x, x]; })), f.b) + (ada ? pilih('fSm', 'Masa berlaku', [['', 'Semua SOP'], ['habis', 'Sudah habis'], ['segera', 'Akan habis dalam 30 hari'], ['ya', 'Berlaku'], ['tanpa', 'Tanpa tanggal']], f.m) : '') + '</div><div id="hSop"></div></div>';
     });
   };
   function bagianSop(l) { return Array.from(new Set(l.map(function (s) { return s.bagian; }))); }
+  /* Keadaan masa berlaku menurut tanggal hari ini. Pada tanggal terakhirnya SOP masih berlaku. */
+  function masaSop(s) {
+    var c = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s.berlaku || ''); if (!c) return { st: 'tanpa' };
+    var k = new Date(), sisa = Math.round((Date.UTC(+c[1], c[2] - 1, +c[3]) - Date.UTC(k.getFullYear(), k.getMonth(), k.getDate())) / 864e5), tgl = c[3] + '-' + c[2] + '-' + c[1];
+    return sisa < 0 ? { st: 'habis', cap: 'Sudah habis', ket: 'berlaku sampai ' + tgl } : sisa <= 30 ? { st: 'segera', cap: sisa ? 'Sisa ' + sisa + ' hari' : 'Hari terakhir', ket: 'sampai ' + tgl } : { st: 'ya', cap: 'Berlaku', ket: 'sampai ' + tgl };
+  }
+  function hitungMasa(l) { var n = { habis: 0, segera: 0, ya: 0, tanpa: 0 }; l.forEach(function (s) { n[masaSop(s).st]++; }); return n; }
+  function teksMasa(n) { return [n.habis ? n.habis + ' sudah habis' : '', n.segera ? n.segera + ' akan habis' : ''].filter(String).join(', '); }
   /* Bagian milik karyawan sendiri tampil paling atas dan langsung terbuka. Saat mencari, semua bagian yang cocok terbuka. */
   function isiSop() {
     var c = S.cache['sop.daftar'], w = $('#hSop'); if (!c || !w) return;
-    var f = S.fSop = { b: $('#fSb').value, q: $('#fSq').value }, kata = f.q.toLowerCase().split(/\s+/).filter(String), dep = S.b.saya.departemen.trim().toUpperCase();
-    var l = c.d.sop.filter(function (s) { var t = (s.nomor + ' ' + s.judul).toLowerCase(); return (!f.b || s.bagian === f.b) && kata.every(function (k) { return t.indexOf(k) >= 0; }); });
+    var f = S.fSop = { b: $('#fSb').value, q: $('#fSq').value, m: $('#fSm') ? $('#fSm').value : '' }, kata = f.q.toLowerCase().split(/\s+/).filter(String), dep = S.b.saya.departemen.trim().toUpperCase();
+    var l = c.d.sop.filter(function (s) { var t = (s.nomor + ' ' + s.judul).toLowerCase(); return (!f.b || s.bagian === f.b) && (!f.m || masaSop(s).st === f.m) && kata.every(function (k) { return t.indexOf(k) >= 0; }); });
     var isi = l.filter(function (s) { return s.tautan; }).length;
     var milik = function (b) { return b.toUpperCase() === dep; }, bag = bagianSop(l); bag = bag.filter(milik).concat(bag.filter(function (b) { return !milik(b); }));
-    w.innerHTML = '<p class="hitung">' + l.length + ' SOP' + (l.length < c.d.sop.length ? ' dari ' + c.d.sop.length : '') + (isi ? '. ' + isi + ' bisa dibuka, ketuk judulnya.' : '') + '</p>' + (l.length ? bag.map(function (b) {
-      var x = l.filter(function (s) { return s.bagian === b; });
-      return '<details class="sop"' + (kata.length || f.b || milik(b) || bag.length === 1 ? ' open' : '') + '><summary><b>' + esc(b) + '</b><small>' + x.length + ' SOP' + (milik(b) ? ', departemen Anda' : '') + '</small></summary><ul class="daftar">' + x.map(function (s) { var t = '<span><b>' + esc(s.judul) + '</b><small>' + esc(s.nomor) + '</small></span>'; return /^https:\/\//.test(s.tautan || '') ? '<li><a class="buka" href="' + esc(s.tautan) + '" target="_blank" rel="noopener">' + t + ikon('panah') + '</a></li>' : '<li>' + t + '</li>'; }).join('') + '</ul></details>';
+    var n = hitungMasa(l), masa = teksMasa(n);
+    w.innerHTML = '<p class="hitung">' + l.length + ' SOP' + (l.length < c.d.sop.length ? ' dari ' + c.d.sop.length : '') + (isi ? '. ' + isi + ' bisa dibuka, ketuk judulnya.' : '') + '</p>' + (masa ? '<div class="kotak awas"><span><b>Masa berlaku SOP</b><br>' + masa + (n.segera ? ' dalam 30 hari' : '') + '.</span></div>' : '') + (l.length ? bag.map(function (b) {
+      var x = l.filter(function (s) { return s.bagian === b; }), mb = teksMasa(hitungMasa(x));
+      return '<details class="sop"' + (kata.length || f.b || f.m || milik(b) || bag.length === 1 ? ' open' : '') + '><summary><b>' + esc(b) + '</b><small>' + x.length + ' SOP' + (milik(b) ? ', departemen Anda' : '') + (mb ? ', ' + mb : '') + '</small></summary><ul class="daftar">' + x.map(function (s) { var g = masaSop(s), t = '<span><b>' + esc(s.judul) + '</b><small>' + esc(s.nomor) + '</small>' + (g.cap ? '<span class="masa"><i class="cap ' + { habis: 'habis', segera: 'belum', ya: 'ya' }[g.st] + '">' + g.cap + '</i>' + g.ket + '</span>' : '') + '</span>'; return /^https:\/\//.test(s.tautan || '') ? '<li><a class="buka" href="' + esc(s.tautan) + '" target="_blank" rel="noopener">' + t + ikon('panah') + '</a></li>' : '<li>' + t + '</li>'; }).join('') + '</ul></details>';
     }).join('') : '<p class="kosong">Tidak ada SOP yang cocok. Coba kata lain atau pilih semua bagian.</p>');
   }
   function formSop() {
-    dialog('Unggah Register SOP', '<p>Pilih file Register SOP (.xlsm atau .xlsx). EduTW membaca semua tab yang terlihat. Nama tab menjadi bagiannya, dan tab tersembunyi dilewati.</p><p class="bantu">Setiap SOP ditulis dalam satu sel, nomor lalu judul. Contoh: TW/HSE/SOP/001 Tanggap darurat.</p><label class="tepi berkas">' + ikon('unggah') + 'Pilih file<input id="sFile" type="file" accept=".xlsm,.xlsx"></label><div id="uHasil"></div>');
+    dialog('Unggah Register SOP', '<p>Pilih file Register SOP (.xlsm atau .xlsx). EduTW membaca semua tab yang terlihat. Nama tab menjadi bagiannya, dan tab tersembunyi dilewati.</p><p class="bantu">Setiap SOP ditulis dalam satu sel, nomor lalu judul. Contoh: TW/HSE/SOP/001 Tanggap darurat.</p><p class="bantu">Untuk menandai SOP yang kedaluwarsa, tambahkan kolom berjudul <b>Masa berlaku</b> di setiap tab, lalu isi tanggal terakhirnya, misalnya 31-12-2027. Kolom ini boleh tidak ada.</p><label class="tepi berkas">' + ikon('unggah') + 'Pilih file<input id="sFile" type="file" accept=".xlsm,.xlsx"></label><div id="uHasil"></div>');
   }
   function periksaSop(p) {
     var w = $('#uHasil'), info; S.unggahSop = null; w.innerHTML = '<p class="tunggu">Memeriksa Register SOP…</p>';
     p.then(function (l) { info = BacaTabel.sop(l); if (!info.data.length) throw new Error('Tidak ada SOP yang terbaca. Pastikan isinya seperti "TW/HSE/SOP/001 Tanggap darurat".'); return API.panggil('admin.sop.periksa', { baris: info.data }, true); }).then(function (h) {
+      if (info.kolom && h.tanggalHapus === undefined) { var lama = new Error(); lama.kode = 'TIDAK_ADA'; throw lama; }      // backend lama tidak mengenal masa berlaku
       var buang = {}; h.salah.forEach(function (x) { buang[x.data.urut] = 1; });
       var baik = info.data.filter(function (x, i) { return !buang[i + 1]; }), per = {}, nomor = {}; S.unggahSop = baik;
       baik.forEach(function (s) { per[s.bagian] = (per[s.bagian] || 0) + 1; var n = nomor[s.nomor.toUpperCase()] = nomor[s.nomor.toUpperCase()] || []; n.push(s); });
       var kembar = Object.keys(nomor).filter(function (n) { return nomor[n].length > 1; }), daftar = function (j, t, l) { return l.length ? '<details class="rinci"><summary>' + j + '</summary><p class="bantu">' + t + '</p><ul class="salah">' + l.slice(0, 100).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></details>' : ''; };
-      var berubah = h.baru + h.berubah + h.hilang.length, satu = function (s) { return s.bagian + ': ' + s.nomor + ' ' + s.judul; };
-      w.innerHTML = '<div class="kotak ya"><span><b>' + baik.length + ' SOP terbaca</b><br>' + Object.keys(per).map(function (b) { return esc(b) + ' ' + per[b]; }).join(', ') + '.<br>' + h.baru + ' baru, ' + h.berubah + ' berubah, ' + h.tetap + ' tetap.</span></div>' +
+      var n = hitungMasa(baik), adaTgl = n.habis + n.segera + n.ya, berubah = h.baru + h.berubah + h.hilang.length, satu = function (s) { return s.bagian + ': ' + s.nomor + ' ' + s.judul; };
+      w.innerHTML = '<div class="kotak ya"><span><b>' + baik.length + ' SOP terbaca</b><br>' + Object.keys(per).map(function (b) { return esc(b) + ' ' + per[b]; }).join(', ') + '.<br>' + h.baru + ' baru, ' + h.berubah + ' berubah, ' + h.tetap + ' tetap.' + (info.kolom ? '<br>' + adaTgl + ' punya masa berlaku' + (teksMasa(n) ? ': ' + teksMasa(n) + (n.segera ? ' dalam 30 hari' : '') : '') + '.' : '') + '</span></div>' +
+        (h.tanggalHapus ? '<div class="kotak awas"><span><b>' + h.tanggalHapus + ' masa berlaku akan dikosongkan</b><br>SOP ini punya tanggal di EduTW, tetapi sel tanggalnya kosong di file.</span></div>' : '') +
+        daftar(info.salahTgl.length + ' tanggal tidak terbaca', 'SOP tetap disimpan, tetapi tanggal ini tidak. Tulis seperti 31-12-2027, lalu unggah lagi.', info.salahTgl.map(function (x) { return satu(x.sop) + ': ' + x.teks; })) +
+        daftar(n.habis + ' SOP sudah habis masa berlakunya', 'SOP ini tetap tampil dengan tanda Sudah habis.', baik.filter(function (s) { return masaSop(s).st === 'habis'; }).map(function (s) { return satu(s) + ', ' + masaSop(s).ket; })) +
         (h.hilang.length ? '<div class="kotak awas"><span><b>' + h.hilang.length + ' SOP lama akan disembunyikan</b><br>SOP ini tidak ada di file yang baru. Batalkan bila file yang dipilih belum lengkap.</span></div>' + daftar('Lihat yang disembunyikan', 'Datanya tetap tersimpan di Google Sheets.', h.hilang.map(satu)) : '') +
         daftar(kembar.length + ' nomor dipakai di lebih dari satu bagian', 'Semuanya tetap ditampilkan di bagiannya masing-masing.', kembar.map(function (n) { return nomor[n][0].nomor + ': ' + nomor[n].map(function (s) { return s.judul + ' (' + s.bagian + ')'; }).join(' / '); })) +
         daftar(info.lewat.length + ' baris dilewati karena bukan SOP', 'Nomornya tidak memuat /SOP/.', info.lewat.map(function (x) { return x.bagian + ': ' + x.teks; })) +
@@ -474,7 +488,7 @@
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.id === 'k_aktif') { var kl = $('#k_keluar'); if (t.checked) kl.value = ''; else if (!kl.value) kl.value = S.cache['admin.karyawan'].d.mingguKini || ''; }
-    if (t.id === 'fSb') isiSop();
+    if (t.id === 'fSb' || t.id === 'fSm') isiSop();
     if (t.id === 'fM' || t.id === 'fD' || t.id === 'fS') isiStatus();
     if (t.id === 'fTim') { S.fTim = Number(t.value); gambar(); } if (t.id === 'fDash') { S.fDash = Number(t.value); gambar(); }
     if (t.name === 'jwb') { var u = S.ujian; u.jawaban[u.soal[u.ke].id] = Number(t.value); simpan('ujian', u); $('#uInfo').textContent = Object.keys(u.jawaban).length + ' dari ' + u.soal.length + ' soal terjawab. Lulus bila minimal ' + u.minimal + ' benar.'; $$('.titik button')[u.ke].classList.add('isi'); }
