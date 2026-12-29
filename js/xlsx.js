@@ -109,6 +109,23 @@ var BacaTabel = {
     }
     return [];
   },
+  /* Daftar relasi: No ID Pengawas, No ID Karyawan, dan boleh ada minggu berlakunya. Satu sel pengawas boleh berisi beberapa No ID. Baris tanpa pengawas dilewati. */
+  relasi: function (lembar) {
+    var peta = [['pengawas', /^(no\.?\s*)?id pengawas$/i], ['karyawan', /^(no\.?\s*)?id( karyawan)?$/i], ['mulai', /^(berlaku )?(dari|mulai)( minggu)?$|^minggu mulai$/i], ['sampai', /^(berlaku )?sampai( minggu)?$|^minggu akhir$/i]];
+    for (var s = 0; s < lembar.length; s++) for (var i = 0; i < Math.min(15, lembar[s].baris.length); i++) {
+      var kol = {};
+      lembar[s].baris[i].forEach(function (h, j) { h = String(h).replace(/\s+/g, ' ').trim(); peta.forEach(function (p) { if (kol[p[0]] === undefined && p[1].test(h)) kol[p[0]] = j; }); });
+      if (kol.pengawas === undefined || kol.karyawan === undefined) continue;
+      var data = [], kosong = 0;
+      lembar[s].baris.slice(i + 1).forEach(function (r, n) {
+        var o = {}; Object.keys(kol).forEach(function (k) { o[k] = String(r[kol[k]] === undefined ? '' : r[kol[k]]).trim(); });
+        if (!o.pengawas) { if (o.karyawan) kosong++; return; }
+        o.pengawas.split(/[,;\/\n]/).forEach(function (a) { if (a.trim()) data.push({ baris: i + n + 2, pengawas: a.trim(), karyawan: o.karyawan, mulai: o.mulai || '', sampai: o.sampai || '' }); });
+      });
+      return { data: data, kosong: kosong };
+    }
+    return null;
+  },
   /* Cari baris judul, lalu ubah menjadi data karyawan */
   karyawan: function (lembar) {
     var peta = [['id', /^(no\.?\s*id|id karyawan|nomor id)$/i], ['nama', /^nama( karyawan)?$/i], ['departemen', /^(departemen|dept)/i], ['jabatan', /^(jabatan|posisi)/i], ['kimper', /^kimper/i],
