@@ -7,7 +7,7 @@ var API = {
     if (window.DEMO) return Promise.resolve();
     if (!this.siap) this.siap = ['js/logika.js', 'js/demo.js'].reduce(function (p, src) {
       return p.then(function () { return new Promise(function (ok, gagal) {
-        var s = document.createElement('script'); s.src = src + '?v=1.2.1'; s.onload = ok; s.onerror = function () { gagal(new Error('Mode demo gagal dimuat.')); }; document.head.appendChild(s);
+        var s = document.createElement('script'); s.src = src + '?v=1.3.0'; s.onload = ok; s.onerror = function () { gagal(new Error('Mode demo gagal dimuat.')); }; document.head.appendChild(s);
       }); });
     }, Promise.resolve());
     return this.siap;

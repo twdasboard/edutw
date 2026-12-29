@@ -1,7 +1,7 @@
 /* Service worker EduTW. Selalu mengambil versi terbaru dulu, dan memakai salinan hanya saat tidak ada sinyal.
    Data dari Apps Script (nilai, nama, login) tidak pernah disimpan di sini. */
-var SIMPANAN = 'edutw-1.2.1';
-var DASAR = ['./', 'css/gaya.css?v=1.2.1', 'js/config.js?v=1.2.1', 'js/api.js?v=1.2.1', 'js/xlsx.js?v=1.2.1', 'js/app.js?v=1.2.1', 'img/ikon-192.png'];
+var SIMPANAN = 'edutw-1.3.0';
+var DASAR = ['./', 'css/gaya.css?v=1.3.0', 'js/config.js?v=1.3.0', 'js/api.js?v=1.3.0', 'js/xlsx.js?v=1.3.0', 'js/app.js?v=1.3.0', 'img/ikon-192.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(SIMPANAN).then(function (c) { return c.addAll(DASAR); }).then(function () { return self.skipWaiting(); }));

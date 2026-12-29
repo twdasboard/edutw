@@ -119,7 +119,7 @@
   function mulai(btn, m) {
     sibuk(btn, true, 'Menyiapkan soal…');
     API.panggil('evaluasi.mulai', { minggu: m }, true).then(function (d) {
-      S.ujian = { minggu: d.minggu, judul: d.judul, minimal: d.minimal, ke: 0, jawaban: {}, kirimId: idKirim(), soal: acak(d.soal).map(function (s) { return { id: s.id, tanya: s.tanya, opsi: acak(s.opsi.map(function (o, i) { return [i, o]; })) }; }) };
+      S.ujian = { minggu: d.minggu, judul: d.judul, minimal: d.minimal, ke: 0, jawaban: {}, kirimId: idKirim(), soal: acak(d.soal).map(function (s) { return { id: s.id, tanya: s.tanya, bs: soalBS(s), opsi: (soalBS(s) ? function (x) { return x; } : acak)(s.opsi.map(function (o, i) { return [i, o]; })) }; }) };
       simpan('ujian', S.ujian); ke('evaluasi');
     }).catch(function (e) { sibuk(btn, false); pesan(e.message, 'salah'); });
   }
@@ -128,7 +128,7 @@
     if (u.hasil) return hasilUjian(u);
     var s = u.soal[u.ke], n = u.soal.length, isi = Object.keys(u.jawaban).length, akhir = u.ke === n - 1;
     return '<div class="ujian"><div class="u-atas"><p>Minggu ' + u.minggu + '</p><p><b>Soal ' + (u.ke + 1) + ' dari ' + n + '</b></p></div><div class="titik">' + u.soal.map(function (x, i) { return '<button data-aksi="lompat" data-i="' + i + '" aria-label="Soal ' + (i + 1) + (u.jawaban[x.id] !== undefined ? ', sudah dijawab' : ', belum dijawab') + '" class="' + (u.jawaban[x.id] !== undefined ? 'isi ' : '') + (i === u.ke ? 'kini' : '') + '"></button>'; }).join('') + '</div>' +
-      '<fieldset><legend>' + esc(s.tanya) + '</legend>' + s.opsi.map(function (o, i) { return '<label class="opsi"><input type="radio" name="jwb" value="' + o[0] + '"' + (u.jawaban[s.id] === o[0] ? ' checked' : '') + '><span>' + 'ABCDE'[i] + '</span>' + esc(o[1]) + '</label>'; }).join('') + '</fieldset>' +
+      '<fieldset><legend>' + esc(s.tanya) + '</legend>' + s.opsi.map(function (o, i) { return '<label class="opsi"><input type="radio" name="jwb" value="' + o[0] + '"' + (u.jawaban[s.id] === o[0] ? ' checked' : '') + '><span>' + (s.bs ? '✓✕'[i] : 'ABCDE'[i]) + '</span>' + esc(o[1]) + '</label>'; }).join('') + '</fieldset>' +
       '<div class="u-bawah"><button class="tepi" data-aksi="mundur"' + (u.ke ? '' : ' disabled') + '>Sebelumnya</button>' + (akhir ? '<button class="tombol oranye" data-aksi="kirim">Kirim jawaban</button>' : '<button class="tombol" data-aksi="maju">Berikutnya</button>') + '</div><p class="bantu" id="uInfo">' + isi + ' dari ' + n + ' soal terjawab. Lulus bila minimal ' + u.minimal + ' benar.</p></div>';
   };
   function hasilUjian(u) {
@@ -194,6 +194,9 @@
       }).join('') + '</ul>' : '<p class="kosong">Belum ada materi. Mulai dengan membuat minggu 1.</p>') + '</div>';
     });
   };
+  /* Soal benar/salah disimpan sebagai soal dengan dua pilihan tetap, jadi penilaian di server tidak berbeda. */
+  var BS = ['Benar', 'Salah'];
+  function soalBS(s) { return s.opsi.length === 2 && s.opsi[0] === BS[0] && s.opsi[1] === BS[1]; }
   function soalKosong() { return { id: '', tanya: '', opsi: ['', '', '', ''], kunci: null }; }
   function editor(d, n) {
     var m = d.minggu.filter(function (x) { return x.minggu === n; })[0], rilis = m && m.status === 'rilis';
@@ -205,8 +208,8 @@
       '<div class="e-poster">' + (posterAman(e.posterBerkas || e.poster) ? '<img src="' + esc(posterAman(e.posterBerkas || e.poster)) + '" alt="Poster minggu ' + n + '">' : '<p>Belum ada poster</p>') + (rilis ? '' : '<label class="tepi berkas">' + ikon('unggah') + 'Pilih poster<input id="ePoster" type="file" accept="image/*"></label>') + '</div></div>' +
       '<div class="judul-baris"><h2>Soal (' + e.soal.length + ')</h2>' + (rilis ? '' : '<button class="tepi" data-aksi="tempelSoal">Tempel banyak soal</button>') + '</div><p class="bantu">Isi ' + d.min + ' sampai ' + d.maks + ' soal. Pilih lingkaran di samping jawaban yang benar.</p>' +
       e.soal.map(function (s, i) {
-        return '<fieldset class="soal"' + k + '><legend>Soal ' + (i + 1) + '</legend><label class="sr" for="t' + i + '">Pertanyaan</label><textarea id="t' + i + '" data-i="' + i + '" rows="2" placeholder="Tulis pertanyaan">' + esc(s.tanya) + '</textarea>' + s.opsi.map(function (o, j) { return '<div class="e-opsi"><input type="radio" name="k' + i + '" data-i="' + i + '" data-j="' + j + '" aria-label="Pilihan ' + 'ABCDE'[j] + ' benar"' + (s.kunci === j ? ' checked' : '') + '><input id="o' + i + '-' + j + '" data-i="' + i + '" data-j="' + j + '" aria-label="Pilihan ' + 'ABCDE'[j] + '" placeholder="Pilihan ' + 'ABCDE'[j] + '" value="' + esc(o) + '"></div>'; }).join('') + (rilis ? '' : '<button class="polos merah" data-aksi="hapusSoal" data-i="' + i + '">Hapus soal ini</button>') + '</fieldset>';
-      }).join('') + (rilis ? '' : (e.soal.length < d.maks ? '<button class="tepi" data-aksi="tambahSoal">' + ikon('tambah') + 'Tambah soal</button>' : '') +
+        return '<fieldset class="soal"' + k + '><legend>Soal ' + (i + 1) + '</legend><label class="sr" for="t' + i + '">Pertanyaan</label><textarea id="t' + i + '" data-i="' + i + '" rows="2" placeholder="' + (soalBS(s) ? 'Tulis pernyataan' : 'Tulis pertanyaan') + '">' + esc(s.tanya) + '</textarea>' + (soalBS(s) ? BS.map(function (o, j) { return '<label class="e-opsi"><input type="radio" name="k' + i + '" data-i="' + i + '" data-j="' + j + '"' + (s.kunci === j ? ' checked' : '') + '>' + o + '</label>'; }).join('') : s.opsi.map(function (o, j) { return '<div class="e-opsi"><input type="radio" name="k' + i + '" data-i="' + i + '" data-j="' + j + '" aria-label="Pilihan ' + 'ABCDE'[j] + ' benar"' + (s.kunci === j ? ' checked' : '') + '><input id="o' + i + '-' + j + '" data-i="' + i + '" data-j="' + j + '" aria-label="Pilihan ' + 'ABCDE'[j] + '" placeholder="Pilihan ' + 'ABCDE'[j] + '" value="' + esc(o) + '"></div>'; }).join('')) + (rilis ? '' : '<button class="polos merah" data-aksi="hapusSoal" data-i="' + i + '">Hapus soal ini</button>') + '</fieldset>';
+      }).join('') + (rilis ? '' : (e.soal.length < d.maks ? '<div class="baris"><button class="tepi" data-aksi="tambahSoal">' + ikon('tambah') + 'Pilihan ganda</button><button class="tepi" data-aksi="tambahSoal" data-bs="1">' + ikon('tambah') + 'Benar atau salah</button></div>' : '') +
         '<div class="simpan"><label class="cek"><input id="eCek" type="checkbox"> Semua soal dan kunci jawaban sudah saya periksa</label><div class="baris"><button class="tepi" data-aksi="simpanMateri">Simpan draf</button><button class="tombol oranye" data-aksi="rilis">Simpan dan rilis</button></div></div>') + '</div>';
   }
   function bacaEditor() {
@@ -236,12 +239,14 @@
     t.split(/\r?\n/).forEach(function (b) {
       b = b.replace(/\*\*/g, '').trim(); if (!b) return;
       var k = /^(?:kunci(?: jawaban)?|jawaban(?: benar)?)\s*[:=]?\s*([A-E])\b/i.exec(b), o = /^([A-E])\s*[.)]\s*(.+)$/i.exec(b), q = /^(?:soal\s*)?\d{1,2}\s*[.):]\s*(.+)$/i.exec(b);
-      if (k && s) s.kunci = 'ABCDE'.indexOf(k[1].toUpperCase());
+      var bs = /^(?:kunci(?: jawaban)?|jawaban(?: benar)?)\s*[:=]\s*(benar|salah|b|s)\s*\.?$/i.exec(b);
+      if (bs && s && !s.opsi.length) { s.opsi = BS.slice(); s.kunci = /^b/i.test(bs[1]) ? 0 : 1; }
+      else if (k && s) s.kunci = 'ABCDE'.indexOf(k[1].toUpperCase());
       else if (o && s) s.opsi['ABCDE'.indexOf(o[1].toUpperCase())] = o[2];
       else if (q) { s = { id: '', tanya: q[1], opsi: [], kunci: null }; hasil.push(s); }
       else if (s && !s.opsi.length) s.tanya += ' ' + b;
     });
-    return hasil.map(function (x) { x.opsi = Array.from(x.opsi, function (o) { return o || ''; }); while (x.opsi.length < 4) x.opsi.push(''); return x; });
+    return hasil.map(function (x) { x.opsi = Array.from(x.opsi, function (o) { return o || ''; }); var u = x.opsi.join('|').toLowerCase(); if (u === 'benar|salah' || u === 'salah|benar') { if (u === 'salah|benar' && x.kunci !== null) x.kunci = 1 - x.kunci; x.opsi = BS.slice(); return x; } while (x.opsi.length < 4) x.opsi.push(''); return x; });
   }
   function kecilkan(f) {                       // poster diperkecil di HP atau laptop sebelum dikirim
     return new Promise(function (ok, gagal) {
@@ -312,10 +317,10 @@
     mulai: function (b) { mulai(b, Number(b.dataset.m)); }, lompat: function (b) { S.ujian.ke = Number(b.dataset.i); gambar(); }, maju: function () { S.ujian.ke++; gambar(); }, mundur: function () { S.ujian.ke--; gambar(); }, kirim: kirim,
     observasi: function (b) { formObservasi(b.dataset.id); }, salinRekap: function () { salin(rekap('\t')); },
     unduhRekap: function () { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + rekap(';')], { type: 'text/csv' })); a.download = 'rekap-edutw.csv'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000); },
-    tambahSoal: function () { bacaEditor(); S.edit.soal.push(soalKosong()); gambar(); }, hapusSoal: function (b) { bacaEditor(); S.edit.soal.splice(Number(b.dataset.i), 1); gambar(); },
-    tempelSoal: function () { bacaEditor(); dialog('Tempel banyak soal', '<p>Ikuti pola ini. Setiap soal diawali nomor.</p><pre>1. Kapan APD diperiksa?\nA. Setelah bekerja\nB. Sebelum dipakai\nC. Sebulan sekali\nD. Saat audit\nKunci: B</pre><label for="tSoal">Daftar soal<textarea id="tSoal" rows="9"></textarea></label><p class="galat" role="alert"></p><button class="tombol besar" data-aksi="pakaiSoal">Masukkan ke daftar</button>'); },
+    tambahSoal: function (b) { bacaEditor(); var l = S.edit.soal; if (l.length === 1 && !l[0].tanya.trim() && !l[0].opsi.join('').trim()) l.pop(); l.push(b.dataset.bs ? { id: '', tanya: '', opsi: BS.slice(), kunci: null } : soalKosong()); gambar(); }, hapusSoal: function (b) { bacaEditor(); S.edit.soal.splice(Number(b.dataset.i), 1); gambar(); },
+    tempelSoal: function () { bacaEditor(); dialog('Tempel banyak soal', '<p>Ikuti pola ini. Setiap soal diawali nomor. Soal benar/salah ditulis tanpa pilihan jawaban.</p><pre>1. Kapan APD diperiksa?\nA. Setelah bekerja\nB. Sebelum dipakai\nC. Sebulan sekali\nD. Saat audit\nKunci: B\n\n2. APD rusak boleh tetap dipakai.\nKunci: Salah</pre><label for="tSoal">Daftar soal<textarea id="tSoal" rows="9"></textarea></label><p class="galat" role="alert"></p><button class="tombol besar" data-aksi="pakaiSoal">Masukkan ke daftar</button>'); },
     pakaiSoal: function () {
-      var l = uraiSoal($('#tSoal').value), e = S.edit, ada = e.soal.filter(function (s) { return s.tanya.trim() || s.opsi.join('').trim(); });
+      var l = uraiSoal($('#tSoal').value), e = S.edit, ada = e.soal.filter(function (s) { return s.tanya.trim() || (!soalBS(s) && s.opsi.join('').trim()); });
       if (!l.length) { $('#dialog .galat').textContent = 'Belum ada soal yang terbaca. Pastikan setiap soal diawali nomor, misalnya "1."'; return; }
       if (ada.length + l.length > 15) { $('#dialog .galat').textContent = 'Jumlahnya menjadi ' + (ada.length + l.length) + ' soal. Maksimal 15.'; return; }
       e.soal = ada.concat(l); tutup(); gambar(); pesan(l.length + ' soal masuk. Periksa lagi isi dan kuncinya.');
