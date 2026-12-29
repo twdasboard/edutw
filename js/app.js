@@ -31,7 +31,16 @@
   function isiCache(aksi, d) { S.cache = {}; S.cache[aksi] = { d: d, t: Date.now() }; }
   function masukkan(d) { API.token = d.token; simpan('token', d.token); terapkan(d.beranda); }
   function terapkan(b) { S.b = b; simpan('beranda', b); aturLogo(b.logo); }
-  function keluar(t) { API.token = ''; S.b = null; S.cache = {}; S.ujian = null; S.edit = null; ['token', 'beranda', 'ujian'].forEach(function (k) { simpan(k, null); }); tutup(); if (t) pesan(t, 'salah'); ke(t ? 'masuk' : 'status'); }
+  function keluar(t) { API.token = ''; S.b = null; S.cache = {}; S.ujian = null; S.edit = null; ['token', 'beranda', 'ujian'].forEach(function (k) { simpan(k, null); }); tutup(); if (t) pesan(t, 'salah'); ke(t ? 'masuk' : 'beranda'); }
+  /* Tanpa PIN: materi yang sudah dirilis, SOP, dan status. Selain itu wajib masuk. */
+  var TERBUKA = { beranda: 1, minggu: 1, sop: 1, status: 1, masuk: 1 };
+  function umum() { return baca('publik.beranda').then(function (d) { S.pub = d; if (!S.b) gambarKepala(S.hal.split('-')[0]); return d; }); }
+  /* Setelah masuk, kembali ke evaluasi yang tadi dipilih. */
+  function lanjutkan() {
+    var n = S.tuju, x = n && S.b.minggu.filter(function (m) { return m.minggu === n; })[0]; S.tuju = 0;
+    if (!x) { ke('beranda'); if (n) pesan('Evaluasi minggu ' + n + ' tidak wajib untuk Anda.'); return; }
+    ke('minggu-' + n); if (x.keadaan === 'buka') mulai(null, n);
+  }
   API.saatKeluar = function (t) { keluar(t); };
   function ke(h) { if (location.hash === '#' + h) gambar(); else location.hash = h; }
 
@@ -39,8 +48,8 @@
 
   /* ---------- Kepala dan menu ---------- */
   function menu() {
-    var m = [['status', 'Status']], p = S.b && S.b.saya.peran;
-    if (S.b) m = [['beranda', 'Belajar']].concat(p === 'pengawas' ? [['tim', 'Tim saya', !S.b.fitur.tim]] : [], p === 'admin' ? [['dashboard', 'Dashboard'], ['materi', 'Materi'], ['karyawan', 'Karyawan'], ['pengaturan', 'Pengaturan']] : [], m, [['sop', 'Buku saku SOP', !S.b.fitur.sop && p !== 'admin']]);
+    var m = [['beranda', 'Belajar'], ['status', 'Status'], ['sop', 'Buku saku SOP', S.pub && !S.pub.fitur.sop]], p = S.b && S.b.saya.peran;
+    if (S.b) m = [['beranda', 'Belajar']].concat(p === 'pengawas' ? [['tim', 'Tim saya', !S.b.fitur.tim]] : [], p === 'admin' ? [['dashboard', 'Dashboard'], ['materi', 'Materi'], ['karyawan', 'Karyawan'], ['pengaturan', 'Pengaturan']] : [], [['status', 'Status']], [['sop', 'Buku saku SOP', !S.b.fitur.sop && p !== 'admin']]);
     return m;
   }
   /* Logo diingat di peramban supaya langsung tampil saat EduTW dibuka lagi. Bila gambarnya gagal dimuat, hanya tulisan EduTW yang tampil. */
@@ -54,9 +63,9 @@
   }
   document.addEventListener('error', function (e) { if (e.target.classList && e.target.classList.contains('logo')) { S.logoGagal = urlLogo(); $('.merek').innerHTML = isiMerek(); } }, true);
   function gambarKepala(hal) {
-    $('#kepala').innerHTML = '<div class="k-isi"><a class="merek" href="#' + (S.b ? 'beranda' : 'status') + '">' + isiMerek() + '</a><div class="k-kanan">' +
+    $('#kepala').innerHTML = '<div class="k-isi"><a class="merek" href="#beranda">' + isiMerek() + '</a><div class="k-kanan">' +
       (S.b ? '<span class="nama">' + esc(S.b.saya.nama) + '</span><button class="tepi" data-aksi="keluar">Keluar</button>' : '<a class="tombol putih" href="#masuk">Masuk</a>') + '</div></div>' +
-      (S.b && hal !== 'evaluasi' ? '<nav aria-label="Menu utama">' + menu().map(function (m) {
+      (hal !== 'evaluasi' && hal !== 'masuk' ? '<nav aria-label="Menu utama">' + menu().map(function (m) {
         return m[2] ? '<span class="mati" aria-disabled="true">' + m[1] + '<small>Menunggu data</small></span>' : '<a href="#' + m[0] + '"' + (hal === m[0] ? ' aria-current="page"' : '') + '>' + m[1] + '</a>';
       }).join('') + '</nav>' : '') +
       (API.demo ? '<p class="pita">Mode demo. Semua nama dan nilai hanya contoh, dan kembali seperti semula saat halaman dimuat ulang.</p>' : '');
@@ -89,7 +98,8 @@
   H.masuk = function (sub) {
     if (S.b) { ke('beranda'); return null; }
     var akt = sub === 'baru';
-    return '<div class="login"><section><h1>' + (akt ? 'Buat PIN pertama Anda' : 'Masuk ke EduTW') + '</h1>' +
+    return '<div class="login"><section><a class="balik" href="#' + (S.tuju ? 'minggu-' + S.tuju : 'beranda') + '">' + ikon('kembali') + (S.tuju ? 'Materi minggu ' + S.tuju : 'Belajar') + '</a><h1>' + (akt ? 'Buat PIN pertama Anda' : 'Masuk ke EduTW') + '</h1>' +
+      (S.tuju ? '<p>Evaluasi minggu ' + S.tuju + ' terbuka setelah Anda masuk. Hasilnya dicatat atas nama Anda.</p>' : '') +
       (akt ? '<p>Minta kode aktivasi ke admin HSE. Kode hanya bisa dipakai satu kali.</p>' : '') +
       '<form id="' + (akt ? 'fAktif' : 'fMasuk') + '" novalidate><label for="noId">No ID<input id="noId" autocomplete="username" autocapitalize="characters" placeholder="Contoh: Z12345" required></label>' +
       (akt ? '<label for="kode">Kode aktivasi<input id="kode" autocomplete="off" autocapitalize="characters" placeholder="ABCD-2345" required></label>' : '') +
@@ -101,6 +111,7 @@
   };
 
   H.beranda = function () {
+    if (!S.b) return umum().then(berandaUmum, function (e) { if (e.kode !== 'TIDAK_ADA') throw e; ke('status'); return null; });      // backend lama: halaman awal tetap Status
     var b = S.b, m = b.minggu, aktif = m.filter(function (x) { return x.keadaan === 'buka'; })[0], lulus = m.filter(function (x) { return x.keadaan === 'lulus'; }).length, sisa = m.length - lulus;
     return '<div class="wadah">' + (aktif ? '<section class="utama"><div><p class="tugas">Kerjakan sekarang</p><h1>Minggu ' + aktif.minggu + ': ' + esc(aktif.judul) + '</h1>' +
       (aktif.hasil ? '<p>Hasil terakhir ' + aktif.hasil.benar + ' dari ' + aktif.hasil.jumlah + ' benar, belum lulus. Baca lagi materinya, lalu ulangi.</p>' : '') + (sisa > 1 ? '<p>Masih ada ' + sisa + ' minggu yang belum selesai. Minggu berikutnya terbuka setelah minggu ini lulus.</p>' : '') +
@@ -112,13 +123,22 @@
       }).join('') + '</ol>' : '') + '</div>';
   };
 
+  function berandaUmum(d) {
+    var m = d.minggu, x = m[m.length - 1];
+    if (!x) return '<div class="wadah"><h1>Safety Talk ' + d.tahun + '</h1><p class="kosong">Materi pertama muncul di sini setelah dirilis tim HSE.</p></div>';
+    return '<div class="wadah"><section class="utama"><div><p class="tugas">Materi terbaru</p><h1>Minggu ' + x.minggu + ': ' + esc(x.judul) + '</h1><p>Materi bisa dibaca tanpa masuk. No ID dan PIN hanya diminta saat mengerjakan evaluasi.</p><a class="tombol besar oranye" href="#minggu-' + x.minggu + '">Baca materi</a></div>' + (posterAman(x.poster) ? '<img src="' + esc(posterAman(x.poster)) + '" alt="">' : '') + '</section><h2>Safety Talk ' + d.tahun + '</h2><ol class="jalur">' +
+      m.slice().reverse().map(function (y) { return '<li><a href="#minggu-' + y.minggu + '"><span class="tanda">' + ikon('panah') + '</span><span><small>Minggu ' + y.minggu + '</small><b>' + esc(y.judul) + '</b></span><em>Baca</em></a></li>'; }).join('') + '</ol></div>';
+  }
+  function cariMinggu(n) { return ((S.b || S.pub).minggu).filter(function (m) { return m.minggu === Number(n); })[0]; }
+
   H.minggu = function (n) {
-    var x = S.b.minggu.filter(function (m) { return m.minggu === Number(n); })[0]; if (!x) { ke('beranda'); return null; }
+    if (!S.b && !(S.cache['publik.beranda'] && S.pub)) return umum().then(function () { return H.minggu(n); }, function (e) { if (e.kode !== 'TIDAK_ADA') throw e; ke('masuk'); return null; });
+    var x = cariMinggu(n); if (!x) { ke('beranda'); return null; }
     var p = posterAman(x.poster);
     return '<div class="wadah"><a class="balik" href="#beranda">' + ikon('kembali') + 'Semua minggu</a><div class="materi"><div class="m-judul"><p class="tugas">Minggu ' + x.minggu + '</p><h1>' + esc(x.judul) + '</h1></div><div class="m-poster">' + (p ? '<button class="m-besar" data-aksi="perbesar" data-m="' + x.minggu + '"><img src="' + esc(p) + '" alt="Poster Safety Talk minggu ' + x.minggu + ': ' + esc(x.judul) + '"><span>' + ikon('besar') + 'Ketuk untuk memperbesar</span></button>' : '<p class="kosong">Poster belum diunggah.</p>') + '</div><aside>' +
       (x.keadaan === 'lulus' ? '<p class="kotak ya">Anda sudah lulus' + (x.hasil ? ' dengan ' + x.hasil.benar + ' dari ' + x.hasil.jumlah + ' jawaban benar' : '') + '.</p>'
         : x.keadaan === 'kunci' ? '<p class="kotak kunci">' + ikon('kunci') + '<span>Evaluasi masih terkunci. Selesaikan dulu evaluasi <a href="#minggu-' + x.tunggu + '">minggu ' + x.tunggu + '</a>. Materinya tetap boleh dibaca.</span></p>'
-          : (x.hasil ? '<p class="kotak">Hasil terakhir ' + x.hasil.benar + ' dari ' + x.hasil.jumlah + ' benar. Belum lulus.</p>' : '') + '<p>Baca poster sampai selesai, lalu kerjakan evaluasinya. Lulus bila minimal ' + S.b.batas + ' persen jawaban benar.</p><div class="m-mulai"><button class="tombol besar oranye" data-aksi="mulai" data-m="' + x.minggu + '">Mulai evaluasi</button></div>') +
+          : (x.hasil ? '<p class="kotak">Hasil terakhir ' + x.hasil.benar + ' dari ' + x.hasil.jumlah + ' benar. Belum lulus.</p>' : '') + '<p>Baca poster sampai selesai, lalu kerjakan evaluasinya. Lulus bila minimal ' + (S.b || S.pub).batas + ' persen jawaban benar.</p><div class="m-mulai"><button class="tombol besar oranye" data-aksi="mulai" data-m="' + x.minggu + '">Mulai evaluasi</button></div>' + (S.b ? '' : '<p class="bantu">Evaluasi memerlukan No ID dan PIN.</p>')) +
       (x.video.length ? '<h2>Video tambahan</h2>' + x.video.map(function (v) {
         var y = /^https:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/.exec(v.url);
         return '<div class="video">' + (y && !API.demo ? '<iframe src="https://www.youtube-nocookie.com/embed/' + y[1] + '" title="' + esc(v.judul) + '" loading="lazy" allowfullscreen></iframe>' : '') + (/^https:\/\//.test(v.url) ? '<a href="' + esc(v.url) + '" target="_blank" rel="noopener">' + ikon('main') + esc(v.judul) + '</a>' : '') + '</div>';
@@ -127,7 +147,7 @@
 
   /* Poster selebar layar. Tombol mengubah ukurannya, dan poster digeser dengan jari atau roda tetikus. */
   function lihatPoster(n) {
-    var x = S.b.minggu.filter(function (m) { return m.minggu === Number(n); })[0]; S.zum = 1;
+    var x = cariMinggu(n); S.zum = 1;
     dialog('Poster minggu ' + x.minggu, '<div class="baris"><button class="tepi" data-aksi="zum" data-v="-1" aria-label="Perkecil">−</button><button class="tepi" data-aksi="zum" data-v="1" aria-label="Perbesar">+</button><span id="zInfo" role="status">100%</span></div><div class="p-gulir" tabindex="0" role="region" aria-label="Poster, bisa digeser"><img src="' + esc(posterAman(x.poster)) + '" alt="Poster Safety Talk minggu ' + x.minggu + ': ' + esc(x.judul) + '"></div>');
     $('#dialog').classList.add('penuh');
   }
@@ -141,6 +161,7 @@
   function acak(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function idKirim() { var b = new Uint8Array(12); crypto.getRandomValues(b); return 'k-' + Array.from(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
   function mulai(btn, m) {
+    if (!S.b) { S.tuju = m; ke('masuk'); return; }
     sibuk(btn, true, 'Menyiapkan soal…');
     API.panggil('evaluasi.mulai', { minggu: m }, true).then(function (d) {
       S.ujian = { minggu: d.minggu, judul: d.judul, minimal: d.minimal, ke: 0, jawaban: {}, kirimId: idKirim(), soal: acak(d.soal).map(function (s) { return { id: s.id, tanya: s.tanya, bs: soalBS(s), opsi: (soalBS(s) ? function (x) { return x; } : acak)(s.opsi.map(function (o, i) { return [i, o]; })) }; }) };
@@ -190,8 +211,9 @@
 
   /* ---------- Buku saku SOP ---------- */
   H.sop = function () {
-    var admin = S.b.saya.peran === 'admin', unggah = '<button class="' + (S.b.fitur.sop ? 'tepi' : 'tombol') + '" data-aksi="unggahSop">' + ikon('unggah') + 'Unggah Register SOP</button>';
-    if (!S.b.fitur.sop) return admin ? '<div class="wadah"><h1>Buku saku SOP</h1><p class="kosong">Belum ada daftar SOP. Unggah file Register SOP untuk membuka menu ini bagi semua karyawan.</p><div class="baris">' + unggah + '</div></div>' : tunggu('Buku saku SOP', 'Menu ini aktif setelah daftar SOP tersedia.');
+    if (!S.b && !(S.cache['publik.beranda'] && S.pub)) return umum().then(function () { return H.sop(); }, function (e) { throw e.kode === 'TIDAK_ADA' ? new Error(galatSop(e)) : e; });
+    var buka = (S.b || S.pub).fitur.sop, admin = !!S.b && S.b.saya.peran === 'admin', unggah = '<button class="' + (buka ? 'tepi' : 'tombol') + '" data-aksi="unggahSop">' + ikon('unggah') + 'Unggah Register SOP</button>';
+    if (!buka) return admin ? '<div class="wadah"><h1>Buku saku SOP</h1><p class="kosong">Belum ada daftar SOP. Unggah file Register SOP untuk membuka menu ini bagi semua karyawan.</p><div class="baris">' + unggah + '</div></div>' : tunggu('Buku saku SOP', 'Menu ini aktif setelah daftar SOP tersedia.');
     return baca('sop.daftar').then(function (d) {
       var f = S.fSop = S.fSop || { b: '', q: '', m: '' }, bag = bagianSop(d.sop); if (bag.indexOf(f.b) < 0) f.b = '';
       var ada = d.sop.some(function (s) { return s.berlaku; }); if (!ada) f.m = '';
@@ -211,7 +233,7 @@
   /* Bagian milik karyawan sendiri tampil paling atas dan langsung terbuka. Saat mencari, semua bagian yang cocok terbuka. */
   function isiSop() {
     var c = S.cache['sop.daftar'], w = $('#hSop'); if (!c || !w) return;
-    var f = S.fSop = { b: $('#fSb').value, q: $('#fSq').value, m: $('#fSm') ? $('#fSm').value : '' }, kata = f.q.toLowerCase().split(/\s+/).filter(String), dep = S.b.saya.departemen.trim().toUpperCase();
+    var f = S.fSop = { b: $('#fSb').value, q: $('#fSq').value, m: $('#fSm') ? $('#fSm').value : '' }, kata = f.q.toLowerCase().split(/\s+/).filter(String), dep = (S.b ? S.b.saya.departemen : '').trim().toUpperCase();
     var l = c.d.sop.filter(function (s) { var t = (s.nomor + ' ' + s.judul).toLowerCase(); return (!f.b || s.bagian === f.b) && (!f.m || masaSop(s).st === f.m) && kata.every(function (k) { return t.indexOf(k) >= 0; }); });
     var isi = l.filter(function (s) { return s.tautan; }).length;
     var milik = function (b) { return b.toUpperCase() === dep; }, bag = bagianSop(l); bag = bag.filter(milik).concat(bag.filter(function (b) { return !milik(b); }));
@@ -556,8 +578,8 @@
 
   /* ---------- Router ---------- */
   function gambar() {
-    var h = location.hash.slice(1) || (S.b ? 'beranda' : 'status'), b = h.split('-'), hal = H[b[0]] ? b[0] : 'status', seq = ++S.seq, el = $('#isi');
-    if (hal !== 'status' && hal !== 'masuk' && !S.b) { ke('masuk'); return; }
+    var h = location.hash.slice(1) || 'beranda', b = h.split('-'), hal = H[b[0]] ? b[0] : 'status', seq = ++S.seq, el = $('#isi');
+    if (!TERBUKA[hal] && !S.b) { ke('masuk'); return; }
     if ({ dashboard: 1, materi: 1, karyawan: 1, relasi: 1, pengaturan: 1 }[hal] && S.b.saya.peran !== 'admin' || hal === 'tim' && S.b.saya.peran !== 'pengawas') { ke('beranda'); return; }
     var pindah = S.hal !== h; S.hal = h; gambarKepala(hal === 'relasi' ? 'karyawan' : hal); var kini = $('nav [aria-current]'); if (kini) kini.parentNode.scrollLeft = kini.offsetLeft - 60;
     if (hal !== 'evaluasi' && S.ujian && S.ujian.hasil) S.ujian = null;
@@ -571,7 +593,7 @@
 
   /* ---------- Kejadian ---------- */
   var A = {
-    tutup: tutup, ulang: gambar, perbesar: function (b) { lihatPoster(b.dataset.m); }, zum: function (b) { zum(Number(b.dataset.v)); }, keluar: function () { keluar(); }, demo: function (b) { sibuk(b, true, 'Masuk…'); API.panggil('auth.masuk', { noId: b.dataset.id, pin: '246810' }).then(function (d) { masukkan(d); ke('beranda'); }).catch(function (e) { sibuk(b, false); pesan(e.message, 'salah'); }); },
+    tutup: tutup, ulang: gambar, perbesar: function (b) { lihatPoster(b.dataset.m); }, zum: function (b) { zum(Number(b.dataset.v)); }, keluar: function () { keluar(); }, demo: function (b) { sibuk(b, true, 'Masuk…'); API.panggil('auth.masuk', { noId: b.dataset.id, pin: '246810' }).then(function (d) { masukkan(d); lanjutkan(); }).catch(function (e) { sibuk(b, false); pesan(e.message, 'salah'); }); },
     mulai: function (b) { mulai(b, Number(b.dataset.m)); }, lompat: function (b) { S.ujian.ke = Number(b.dataset.i); gambar(); }, maju: function () { S.ujian.ke++; gambar(); }, mundur: function () { S.ujian.ke--; gambar(); }, kirim: kirim,
     observasi: function (b) { formObservasi(b.dataset.id); }, salinRekap: function () { salin(rekap('\t')); },
     unduhRekap: function () { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + rekap(';')], { type: 'text/csv' })); a.download = 'rekap-edutw.csv'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000); },
@@ -620,8 +642,8 @@
   document.addEventListener('submit', function (e) {
     e.preventDefault(); var f = e.target, b = $('button:not([type=button])', f), g = $('.galat', f), v = function (id) { return $('#' + id).value; }, p; g.textContent = '';
     if (f.id === 'fCari') p = cariDrive(v('cFolder').trim()).catch(function (x) { $('#uHasil').innerHTML = ''; throw new Error(galatSop(x)); }).then(function () { sibuk(b, false); });
-    if (f.id === 'fMasuk') p = API.panggil('auth.masuk', { noId: v('noId'), pin: v('pin') }).then(function (d) { masukkan(d); ke('beranda'); });
-    if (f.id === 'fAktif') { if (v('pin') !== v('pin2')) { g.textContent = 'Kedua PIN belum sama.'; return; } p = API.panggil('auth.aktivasi', { noId: v('noId'), kode: v('kode'), pin: v('pin') }).then(function (d) { masukkan(d); ke('beranda'); }); }
+    if (f.id === 'fMasuk') p = API.panggil('auth.masuk', { noId: v('noId'), pin: v('pin') }).then(function (d) { masukkan(d); lanjutkan(); });
+    if (f.id === 'fAktif') { if (v('pin') !== v('pin2')) { g.textContent = 'Kedua PIN belum sama.'; return; } p = API.panggil('auth.aktivasi', { noId: v('noId'), kode: v('kode'), pin: v('pin') }).then(function (d) { masukkan(d); lanjutkan(); }); }
     if (f.id === 'fObs') { var r = function (n) { var x = $('input[name=' + n + ']:checked', f); return x ? x.value : ''; }; p = API.panggil('tim.observasi', { karyawan: f.dataset.id, minggu: S.fTim, pemahaman: r('pemahaman'), penerapan: r('penerapan'), catatan: v('obsCat') }).then(function (d) { isiCache('tim.daftar', d); tutup(); gambar(); pesan('Observasi tersimpan.'); }); }
     if (f.id === 'fRel') p = kirimRelasi('admin.relasi.sampai', { pengawas: S.rel.pengawas, karyawan: S.rel.karyawan, mulai: S.rel.mulai, sampai: v('rSampai').trim() }, 'Masa tugas tersimpan.');
     if (f.id === 'fKar') { var o = {}; ['id', 'nama', 'departemen', 'jabatan', 'kimper', 'peran', 'pengawas', 'mulai', 'keluar'].forEach(function (k) { var x = $('#k_' + k); o[k] = x ? x.value : ''; }); var ada = !!f.dataset.id, kd = S.cache['admin.karyawan'] && S.cache['admin.karyawan'].d;
@@ -630,10 +652,10 @@
       p = API.panggil('admin.karyawan.simpan', { baris: [o], lengkap: ada, aktif: ada ? $('#k_aktif').checked : true }).then(function (d) { isiCache('admin.karyawan', d); tutup(); gambar(); pesan('Data karyawan tersimpan.'); }); }
     sibuk(b, true, f.id === 'fMasuk' ? 'Memeriksa…' : ''); p.catch(function (x) { sibuk(b, false); g.textContent = x.message; });
   });
-  window.addEventListener('hashchange', function () { tutup(); if (location.hash.indexOf('#materi-') !== 0) S.edit = null; S.logoBaru = null; gambar(); });
+  window.addEventListener('hashchange', function () { tutup(); if (location.hash.indexOf('#materi-') !== 0) S.edit = null; if (location.hash.indexOf('#masuk') !== 0) S.tuju = 0; S.logoBaru = null; gambar(); });
 
   /* ---------- Mulai ---------- */
   if (!API.demo) { API.token = ambil('token') || ''; S.b = API.token ? ambil('beranda') : null; if (S.b) segarkanBeranda().then(function () { if (S.b && S.hal !== 'evaluasi' && S.hal.indexOf('materi-')) gambar(); }); }
-  else if (location.hash && location.hash.indexOf('#masuk') && location.hash !== '#status') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { } }
+  else if (location.hash && !TERBUKA[location.hash.slice(1).split('-')[0]]) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { } }
   gambar();
 })();
