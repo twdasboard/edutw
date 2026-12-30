@@ -1,7 +1,7 @@
 /* Penghubung ke Apps Script. Bila alamat API kosong, permintaan dijawab oleh mode demo di peramban. */
 var API = {
-  versi: '1.8.5',
-  backend: '1.8.1',      // versi backend terendah yang dibutuhkan tampilan ini
+  versi: '1.15.0',
+  backend: '1.15.0',      // versi backend terendah yang dibutuhkan tampilan ini
   token: '',
   demo: !(window.EDUTW && window.EDUTW.API),
   siap: null,
@@ -26,7 +26,7 @@ var API = {
     });
   },
   jaringan: function (req, ulang, coba) {
-    var self = this, c = new AbortController(), batas = setTimeout(function () { c.abort(); }, 45000);
+    var self = this, c = new AbortController(), batas = setTimeout(function () { c.abort(); }, /^admin\.soalsop\.buat$/.test(req.action) ? 180000 : 45000);
     var lagi = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }).then(function () { return self.jaringan(req, ulang, coba + 1); }); };
     /* text/plain supaya peramban tidak mengirim permintaan pendahuluan (CORS) yang tidak didukung Apps Script */
     return fetch(window.EDUTW.API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req), signal: c.signal })
