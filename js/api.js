@@ -1,7 +1,7 @@
 /* Penghubung ke Apps Script. Bila alamat API kosong, permintaan dijawab oleh mode demo di peramban. */
 var API = {
-  versi: '1.15.0',
-  backend: '1.15.0',      // versi backend terendah yang dibutuhkan tampilan ini
+  versi: '1.16.0',
+  backend: '1.16.0',      // versi backend terendah yang dibutuhkan tampilan ini
   token: '',
   demo: !(window.EDUTW && window.EDUTW.API),
   siap: null,
